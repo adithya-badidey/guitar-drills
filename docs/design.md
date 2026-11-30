@@ -1576,9 +1576,9 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
 - **Proves:** the pipeline works end to end, before there's anything to break.
 - **Tasks:**
   - [x] Create the GitHub repo `adithya-badidey/guitar-drills` (public).
-  - [ ] Set up TypeScript, Svelte 5, Vite, Vitest, Playwright, ESLint and Prettier (D-14), and remove `vite-plugin-singlefile`, which the static-file build doesn't need.
-  - [ ] Create the folder layout of Section 4.3 and 5.5, with empty packages.
-  - [ ] Add the GitHub Actions checks and deploy (Section 8.6, D-13), and the size budget.
+  - [x] Set up TypeScript, Svelte 5, Vite, Vitest, Playwright, ESLint and Prettier (D-14), and remove `vite-plugin-singlefile`, which the static-file build doesn't need.
+  - [x] Create the folder layout of Section 4.3 and 5.5, with empty packages.
+  - [x] Add the GitHub Actions checks and deploy (Section 8.6, D-13), and the size budget.
   - [x] Move the research report into `docs/research/`.
 - **Done when:** a page saying "Guitar Drills" is live at adithyab.in/guitar-drills, published by a merge into `main` with every check passing.
 
