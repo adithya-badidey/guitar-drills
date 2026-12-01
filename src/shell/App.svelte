@@ -170,7 +170,7 @@
       {#each modules as m (m.id)}
         {#if m.panel && shown[m.id]}
           {@const Panel = m.panel}
-          <PanelFrame title={m.title} channel={channelOf(m.id)}>
+          <PanelFrame title={m.title} channel={channelOf(m.id)} wide={widePanels.has(m.id)}>
             <Panel
               source={controller.events}
               settings={settings[m.id] as never}
