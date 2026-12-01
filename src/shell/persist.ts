@@ -23,6 +23,8 @@ export interface SavedState {
     readonly panels: Readonly<Partial<Record<Presentation, readonly PanelPlacement[]>>>;
   };
   readonly display: { readonly scale: number; readonly theme: 'light' | 'dark' | 'system' };
+  /** each sound module's volume and mute */
+  readonly mixer: Readonly<Record<string, { readonly volume: number; readonly muted: boolean }>>;
 }
 
 export const EMPTY: SavedState = {
@@ -32,6 +34,7 @@ export const EMPTY: SavedState = {
   plugins: {},
   layout: { presentation: 'expanded', panels: {} },
   display: { scale: 1, theme: 'system' },
+  mixer: {},
 };
 
 /** One small step per version: MIGRATIONS[n] turns a version-n record into version n+1. */
@@ -61,6 +64,7 @@ export function migrate(
     version: target,
     layout: { ...EMPTY.layout, ...((r.layout as SavedState['layout']) ?? {}) },
     display: { ...EMPTY.display, ...((r.display as SavedState['display']) ?? {}) },
+    mixer: { ...((r.mixer as SavedState['mixer']) ?? {}) },
   };
 }
 

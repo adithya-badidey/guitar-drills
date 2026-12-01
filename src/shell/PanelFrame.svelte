@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { AudioChannel } from '../core/plugin';
 
   let {
     title,
-    channel,
+    mix,
+    onMix,
     wide = false,
     arranging = false,
     dragOver = false,
@@ -16,7 +16,9 @@
     children,
   }: {
     title: string;
-    channel?: AudioChannel;
+    /** the panel's volume and mute, for modules with sound */
+    mix?: { readonly volume: number; readonly muted: boolean };
+    onMix?: (change: { volume?: number; muted?: boolean }) => void;
     wide?: boolean;
     arranging?: boolean;
     dragOver?: boolean;
@@ -28,18 +30,8 @@
     children: Snippet;
   } = $props();
 
-  // A channel never changes for the life of a panel, so its starting values are read once.
-  const initial = (() => ({ volume: channel?.volume ?? 0.8, muted: channel?.muted ?? false }))();
-  let volume = $state(initial.volume);
-  let muted = $state(initial.muted);
   let attempt = $state(0);
   let over = $state(false);
-
-  $effect(() => {
-    if (!channel) return;
-    channel.volume = volume;
-    channel.muted = muted;
-  });
 </script>
 
 <section
@@ -76,23 +68,24 @@
         <button class="icon" onclick={() => onMove?.(1)} aria-label="Move {title} later">↓</button>
         <button class="icon" onclick={() => onHide?.()} aria-label="Hide {title}">Hide</button>
       </div>
-    {:else if channel}
+    {:else if mix}
       <div class="strip">
         <input
           type="range"
           min="0"
           max="1"
           step="0.01"
-          bind:value={volume}
+          value={mix.volume}
+          oninput={(e) => onMix?.({ volume: Number(e.currentTarget.value) })}
           aria-label="{title} volume"
         />
         <button
           class="icon"
-          aria-pressed={muted}
-          onclick={() => (muted = !muted)}
+          aria-pressed={mix.muted}
+          onclick={() => onMix?.({ muted: !mix.muted })}
           aria-label="Mute {title}"
         >
-          {muted ? 'Muted' : 'Mute'}
+          {mix.muted ? 'Muted' : 'Mute'}
         </button>
       </div>
     {/if}

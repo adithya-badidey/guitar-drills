@@ -92,6 +92,7 @@
       ),
       layout: { presentation, panels: $state.snapshot(layouts) },
       display: $state.snapshot(display),
+      mixer: $state.snapshot(mixer),
     };
     storageNotice = store.save(record) ?? storageNotice;
   }
@@ -104,6 +105,7 @@
     JSON.stringify(settings);
     JSON.stringify(layouts);
     JSON.stringify(display);
+    JSON.stringify(mixer);
     void presentation;
     saveSoon();
   });
@@ -124,7 +126,18 @@
         settings: () => settings[m.id] as never,
       }),
     }));
-  const channelOf = (id: string) => sounds.find((s) => s.id === id)?.channel;
+  // Each sound module's volume and mute, remembered between visits.
+  const mixer = $state<Record<string, { volume: number; muted: boolean }>>(
+    Object.fromEntries(
+      sounds.map((s) => [s.id, { volume: 0.8, muted: false, ...saved.mixer[s.id] }]),
+    ),
+  );
+  $effect(() => {
+    for (const s of sounds) {
+      s.channel.volume = mixer[s.id]!.volume;
+      s.channel.muted = mixer[s.id]!.muted;
+    }
+  });
 
   // Sound may only start from a key press or a tap (Section 6.1).
   let audioBlocked = $state(false);
@@ -206,7 +219,8 @@
     {@const control = isControl.has(id)}
     <PanelFrame
       title={p.title}
-      channel={control ? undefined : channelOf(id)}
+      mix={control ? undefined : mixer[id]}
+      onMix={(change) => Object.assign(mixer[id]!, change)}
       wide={!control && widePanels.has(id)}
       {arranging}
       dragOver={dragging !== null && dragging !== id && sameArea(dragging, id)}
