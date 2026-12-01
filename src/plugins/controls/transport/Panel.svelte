@@ -28,6 +28,11 @@
   {#if $ctl.waiting}
     <span class="waiting" aria-live="polite">Next: {$ctl.waiting.view.title}</span>
   {/if}
+  {#if $ctl.progress.complete}
+    <span class="done" role="status">
+      Lesson complete: all {$ctl.progress.steps} drills. Start goes through it again.
+    </span>
+  {/if}
   {#if $ctl.notice}<span class="notice" role="status">{$ctl.notice}</span>{/if}
 </div>
 
@@ -40,6 +45,9 @@
   }
   .primary {
     min-width: 6rem;
+  }
+  .done {
+    font-weight: 600;
   }
   .waiting {
     color: var(--muted);

@@ -187,7 +187,8 @@ const lessons: Lesson[] = [
     ],
     title: 'J4 Dorian vamps, long then short',
     summary:
-      'A minor 7th vamp with Dorian. Bring out the 3rd and 6th, the Dorian colour. The vamp halves in length after the first drills.',
+      'A minor 7th vamp with Dorian. Bring out the 3rd and 6th, the Dorian colour. Six drills: D, E♭ and F with an 8-bar vamp, then the same keys again with the vamp halved to 4 bars.',
+    drills: 6,
     formats: [
       {
         pools: {

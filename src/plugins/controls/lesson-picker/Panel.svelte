@@ -33,6 +33,7 @@
   </select>
 </label>
 <p class="summary">{lesson.summary}</p>
+{#if lesson.drills}<p class="length">{lesson.drills} drills, then the lesson stops.</p>{/if}
 
 {#if lesson.steps?.length}
   <details open={settings.open.steps} ontoggle={(e) => toggle('steps', e.currentTarget.open)}>
@@ -93,6 +94,11 @@
   .label {
     color: var(--muted);
     font-size: 0.8rem;
+  }
+  .length {
+    margin: 0.3rem 0 0;
+    color: var(--muted);
+    font-size: 0.85rem;
   }
   .summary {
     margin: 0.6rem 0 0.2rem;

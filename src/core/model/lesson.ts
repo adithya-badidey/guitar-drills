@@ -29,6 +29,8 @@ export interface Lesson {
   readonly focus?: readonly string[];
   /** where to hear it and learn more */
   readonly links?: readonly LessonLink[];
+  /** how many drills the lesson lasts; without it, drills keep coming until you stop */
+  readonly drills?: number;
   /** one or more formats; with several, one is picked per drill (a rotation) */
   readonly formats: readonly DrillFormat[];
 }
@@ -57,6 +59,8 @@ export class LessonError extends Error {
 
 /** Checks a lesson against the Section 3 rules; throws a LessonError naming the lesson and part. */
 export function validateLesson(lesson: Lesson, knownParts: ReadonlySet<string>): void {
+  if (lesson.drills !== undefined && !(Number.isInteger(lesson.drills) && lesson.drills > 0))
+    throw new LessonError(lesson.id, 'drills', 'must be a whole number above 0');
   if (lesson.formats.length === 0)
     throw new LessonError(lesson.id, 'formats', 'needs at least one drill format');
   for (const format of lesson.formats) {

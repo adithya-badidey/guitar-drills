@@ -42,6 +42,21 @@ const curriculum: CurriculumPlugIn = {
       ],
     },
     {
+      id: 'short',
+      title: 'Three keys',
+      summary: '',
+      drills: 3,
+      formats: [
+        {
+          pools: {
+            'harmony.what': { options: [{ kind: 'scale', scale: 'dorian' }], order: 'random' },
+            'harmony.key': { options: [0, 2, 4], order: 'in order' },
+            'rhythm.tempo': { options: [90, 120], order: 'random' },
+          },
+        },
+      ],
+    },
+    {
       id: 'chords',
       title: 'Chords',
       summary: '',
@@ -252,6 +267,53 @@ describe('the transport (FR-6, Section 6.1)', () => {
     expect(r.of('cancel').at(-1)!.types).toEqual(['drill']);
     r.run(15);
     expect(r.of('beat').filter((b) => b.at > 10.2).length).toBeGreaterThan(5);
+  });
+});
+
+describe('a lesson with a length', () => {
+  it('stops after its last drill, at a bar line, and starts again from drill 1', () => {
+    const r = rig();
+    r.controller.lesson('short');
+    r.controller.pin('rhythm.tempo', true);
+    r.controller.set('rhythm.tempo', 90);
+    r.controller.transport('start');
+    r.run(200);
+    const drills = r.of('drill').filter((d) => d.data.running);
+    expect(drills.map((d) => [d.data.step, d.data.drill.values['harmony.key']])).toEqual([
+      [1, 0],
+      [2, 2],
+      [3, 4],
+    ]);
+    const state = r.controller.state.get();
+    expect(state.transport).toBe('ready');
+    expect(state.progress).toEqual({ step: 1, steps: 3, complete: true });
+    expect(state.drill.values['harmony.key']).toBe(0);
+    // the last drill ends on a bar line after its 60 s, and nothing sounds after it
+    const lastBeat = r.of('beat').at(-1)!;
+    const end = r.of('cancel').at(-1)!.at;
+    expect(end).toBeGreaterThanOrEqual(drills[2]!.at + 60 - 1e-6);
+    expect(
+      Math.abs((end - drills[2]!.at) / bar - Math.round((end - drills[2]!.at) / bar)),
+    ).toBeLessThan(1e-6);
+    expect(lastBeat.at).toBeLessThan(end);
+
+    r.controller.transport('start');
+    expect(r.controller.state.get().progress.complete).toBe(false);
+    r.run(r.now + 61 + bar);
+    expect(r.controller.state.get().progress.step).toBe(2);
+  });
+
+  it('counts a new drill as a step, but not a change to the current one', () => {
+    const r = rig();
+    r.controller.lesson('short');
+    r.controller.transport('start');
+    r.run(1);
+    r.controller.set('rhythm.tempo', 120);
+    r.run(5);
+    expect(r.controller.state.get().progress.step).toBe(1);
+    r.controller.transport('deal');
+    r.run(10);
+    expect(r.controller.state.get().progress.step).toBe(2);
   });
 });
 

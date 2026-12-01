@@ -58,6 +58,9 @@ export type ControllerEvent =
         readonly view: DrillView;
         /** 1-based count in the session */
         readonly number: number;
+        /** 1-based place in the lesson, and the lesson's length in drills (null: no end) */
+        readonly step: number;
+        readonly steps: number | null;
         /** whether the drill timer is counting */
         readonly running: boolean;
         /** seconds already played, for drills with no limit */
