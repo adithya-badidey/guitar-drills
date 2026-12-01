@@ -1,7 +1,13 @@
 import type { Module, SoundContext } from '../../../core/plugin';
+import Panel from './Panel.svelte';
 
-/** Count-down beeps for the last 3 seconds, and a chime at each drill change (FR-30). */
-export function cueSound({ engine, channel, events }: SoundContext<Record<string, never>>) {
+export interface CueSettings {
+  /** beeps in a drill's last 3 seconds; off by default, as the count-in does the job */
+  readonly countdown: boolean;
+}
+
+/** A chime at each drill change, and if you want them, count-down beeps for the last 3 seconds (FR-30). */
+export function cueSound({ engine, channel, events, settings }: SoundContext<CueSettings>) {
   const offs = [
     events.ahead(['drill'], (e) => {
       // A new or re-sent drill replaces everything this module had scheduled: cancel, then send again.
@@ -22,7 +28,7 @@ export function cueSound({ engine, channel, events }: SoundContext<Record<string
           wave: 'triangle',
         });
       }
-      if (!e.data.running || e.duration === null) return;
+      if (!settings().countdown || !e.data.running || e.duration === null) return;
       for (const s of [3, 2, 1]) {
         if (e.duration >= s + 0.5) {
           engine.tone(channel, {
@@ -42,4 +48,11 @@ export function cueSound({ engine, channel, events }: SoundContext<Record<string
   return { dispose: () => offs.forEach((off) => off()) };
 }
 
-export const cues: Module = { kind: 'module', id: 'cues', title: 'Cues', sound: cueSound };
+export const cues: Module<CueSettings> = {
+  kind: 'module',
+  id: 'cues',
+  title: 'Cues',
+  settings: { version: 1, defaults: { countdown: false } },
+  panel: Panel,
+  sound: cueSound,
+};

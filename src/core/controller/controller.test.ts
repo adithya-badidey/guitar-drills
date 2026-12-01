@@ -299,6 +299,26 @@ describe('the transport (FR-6, Section 6.1)', () => {
     expect(r.of('drill').at(-1)!.duration).toBeCloseTo(60, 6);
   });
 
+  it('counts in again between drills, with the band silent, unless switched off', () => {
+    const between = (on: boolean) => {
+      const r = rig({ countIn: 1, countInBetween: on });
+      r.controller.transport('start');
+      r.run(80);
+      const second = r.of('drill').filter((d) => d.data.running)[1]!;
+      const counts = r.of('count').filter((c) => c.at > 10);
+      const beats = r.of('beat').filter((b) => b.at > second.at - 2 * bar && b.at < second.at);
+      return { r, second, counts, beats };
+    };
+    const on = between(true);
+    expect(on.counts).toHaveLength(4);
+    expect(on.second.at).toBeCloseTo(on.counts[0]!.at + bar, 6);
+    // no band beats during the count-in
+    expect(on.beats.filter((b) => b.at >= on.counts[0]!.at - 1e-6)).toHaveLength(0);
+    expect(on.second.duration).toBeCloseTo(60, 6);
+    const off = between(false);
+    expect(off.counts).toHaveLength(0);
+  });
+
   it('pausing during the count-in cancels the rest of it', () => {
     const r = rig({ countIn: 2 });
     r.controller.transport('start');

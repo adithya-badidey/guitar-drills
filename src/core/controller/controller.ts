@@ -52,6 +52,8 @@ export interface PracticeSettings {
   readonly musicalTime: MusicalTime;
   /** bars of click before bar 1 when you press Start, or Reset while playing; 0 = none */
   readonly countIn: number;
+  /** count in again before each new drill while the music plays */
+  readonly countInBetween: boolean;
 }
 
 export interface PartState {
@@ -155,6 +157,7 @@ export const DEFAULT_PRACTICE: PracticeSettings = {
   whenTimeUp: 'deal',
   musicalTime: 'synced',
   countIn: 0,
+  countInBetween: true,
 };
 
 interface Music {
@@ -171,6 +174,8 @@ interface Music {
   barProgBeat: number;
   /** 1-based pass through the progression */
   pass: number;
+  /** true until its first bar is sent: a drill starting there has had its count-in */
+  fresh: boolean;
 }
 
 interface PendingDrill {
@@ -445,7 +450,16 @@ export function createController(options: ControllerOptions): Controller {
   function startMusic(at: Time, bar = 1, progBeat = 0): void {
     const beats = progressionBeats();
     const p = beats ? progBeat % beats : 0;
-    music = { at, beat: 0, bar, barStartedAt: at, progBeat: p, barProgBeat: p, pass: 1 };
+    music = {
+      at,
+      beat: 0,
+      bar,
+      barStartedAt: at,
+      progBeat: p,
+      barProgBeat: p,
+      pass: 1,
+      fresh: true,
+    };
     musicEverStarted = true;
   }
 
@@ -491,7 +505,18 @@ export function createController(options: ControllerOptions): Controller {
           finishLesson(at);
           return;
         }
-        if (canStartAtBar(at)) startPending(at);
+        if (canStartAtBar(at)) {
+          // Between two drills, the band stops and the click counts in the next one.
+          if (practice.countIn > 0 && practice.countInBetween && !music.fresh && !late) {
+            const begin = countIn(at, pending!.drill);
+            startPending(begin);
+            music.at = begin;
+            music.fresh = true;
+            continue;
+          }
+          startPending(at);
+        }
+        music.fresh = false;
         music.barStartedAt = at;
         music.barProgBeat = music.progBeat;
         const m = meterOf();

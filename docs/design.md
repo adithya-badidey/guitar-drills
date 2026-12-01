@@ -3,7 +3,7 @@ title: "Guitar Drills: software design"
 status: accepted           # draft | in-review | accepted | superseded
 mode: design             # design | review | as-built
 scope: "Whole system (new design)"
-version: 1.4.0
+version: 1.5.0
 authors: [Adithya B, Claude]
 reviewers: [Adithya B]
 created: 2026-11-29
@@ -65,6 +65,7 @@ changelog:
   - { version: 1.2.0, date: 2026-11-30, change: "As built: lessons can have a length in drills" }
   - { version: 1.3.0, date: 2026-11-30, change: "Reset goes back to the start of the same drill and keeps playing; New drill renamed Next drill (FR-6, FR-10, Section 6.1)" }
   - { version: 1.4.0, date: 2026-11-30, change: "As built: an optional count-in on Start and on Reset while playing" }
+  - { version: 1.5.0, date: 2026-11-30, change: "Count-in between drills (an option, on by default); the count-down beeps are now a Cues option, off by default (FR-30)" }
   - { version: 0.4.0, date: 2026-11-30, change: "Goals and requirements merged into Section 2, with requirements nested under each goal; new goal G-8 Musical context; later sections renumbered" }
   - { version: 0.4.1, date: 2026-11-30, change: "G-2 retired; FR-16 lookahead explained; control surface (FR-34) and lesson defaults (FR-33) added; Q-9 to Q-14 resolved" }
   - { version: 0.4.2, date: 2026-11-30, change: "Control surface panels arrangeable; presentations added (FR-35); Q-15 and Q-16 resolved" }
@@ -238,7 +239,7 @@ A session runs on its own, and anything I might need is one glance or one keystr
 | FR-10 | Keyboard shortcuts: Space starts or pauses, R deals the next drill (the Next drill button), B turns musical time on or off. | Must | Each works whenever focus isn't in a text field. |
 | FR-22 | **Timer display module:** time remaining, progress bar, session time, drills done, and up next. | Must | Readable at a glance at any supported size. |
 | FR-23 | **Beat lights module:** the beat within the bar, with its groupings and the downbeat marked. | Must | Lights match the beat events, in any meter. |
-| FR-30 | **Cues module:** count-down beeps for the last 3 seconds, and a sound at each drill change. | Must | Can be switched off. |
+| FR-30 | **Cues module:** a sound at each drill change, and, as an option (off by default), count-down beeps for the last 3 seconds. | Must | Can be switched off. |
 | QR-5 | Scalable interface | Must | Usable from 360 px to 2560 px wide with no horizontal scrolling. A user scale control goes from 75% to 200%. |
 | QR-6 | Accessibility | Must | Every control can be reached by keyboard and is labelled. WCAG 2.2 AA contrast in light and dark themes. |
 
@@ -1649,7 +1650,7 @@ Where the code differs from Sections 4 and 5, and why. Each is small, and each f
 - **The drill span says whether the timer is counting.** Its data carries `running` and `elapsed`, so a display can freeze the timer while paused or count up with no limit.
 - **The audio engine offers voices, not nodes.** Modules ask for a `tone` or `noise` with an envelope and filter, which lets the fake engine record every sound for timing tests.
 - **A lesson can have a length.** `Lesson.drills` says how many drills it lasts; without it, drills keep coming as before. Each new drill (dealt by the timer or by hand once you have started) is a step; changing a part of the current drill is not. After the last drill's time is up, the lesson ends at a bar line, after a whole pass through the progression. The transport goes back to ready and says the lesson is complete, and the lesson's first drill is dealt again, so Start goes through it once more. The drill span carries `step` and `steps` for "Drill 4 of 6", and the state carries `progress`. J4 uses it: six drills, each key once with the long vamp and once with the short one.
-- **A count-in, as an option.** The Practice panel's Count-in (none, 1 bar or 2 bars) sends `count` spans before bar 1, at the drill's tempo and meter, when you press Start, or Reset while playing. The click module always plays them, whatever its own settings; nothing else does. The drill timer starts at bar 1. Pausing during the count-in cancels the rest of it. There is no count-in when musical time is off, or when the music is already running (musical time "always").
+- **A count-in, as an option.** The Practice panel's Count-in (none, 1 bar or 2 bars) sends `count` spans before bar 1, at the drill's tempo and meter, when you press Start, or Reset while playing. Unless you switch off 'Count in between drills too', it also comes before each new drill that starts while the music plays: the band stops at the drill's boundary, the click counts in, and the new drill starts at bar 1 with its full time. The click module always plays them, whatever its own settings; nothing else does. The drill timer starts at bar 1. Pausing during the count-in cancels the rest of it. There is no count-in when musical time is off, or when the music is already running (musical time "always").
 - **Q-57 (pins on a lesson change), provisionally:** pins are kept where their value fits the new lesson's pools. It lives in one function, `carryPins`, for user testing to settle.
 - **Not done yet:** the manual listening check in M3 needs ears.
 
