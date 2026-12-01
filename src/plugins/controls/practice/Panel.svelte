@@ -47,6 +47,17 @@
     </select>
   </label>
   <label>
+    <span>Count-in</span>
+    <select
+      value={String($ctl.practice.countIn)}
+      onchange={(e) => source.practice({ countIn: Number(e.currentTarget.value) })}
+    >
+      <option value="0">None</option>
+      <option value="1">1 bar</option>
+      <option value="2">2 bars</option>
+    </select>
+  </label>
+  <label>
     <span>Musical time</span>
     <select
       value={$ctl.practice.musicalTime}

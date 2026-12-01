@@ -42,6 +42,16 @@ export function clickSound({ engine, channel, events, settings }: SoundContext<C
         });
       }
     }),
+    // The count-in always clicks every beat, whatever the click is set to.
+    events.ahead(['count'], (e) =>
+      engine.tone(channel, {
+        at: e.at,
+        duration: 0.05,
+        frequency: e.data.downbeat ? 1568 : 1175,
+        gain: 0.7,
+        wave: 'triangle',
+      }),
+    ),
     events.ahead(['cancel'], (e) => engine.cancelAfter(channel, e.at)),
   ];
   return { dispose: () => offBeats.forEach((off) => off()) };

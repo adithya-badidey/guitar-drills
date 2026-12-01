@@ -50,6 +50,8 @@ export interface PracticeSettings {
   readonly choruses: number | null;
   readonly whenTimeUp: 'deal' | 'stop';
   readonly musicalTime: MusicalTime;
+  /** bars of click before bar 1 when you press Start, or Reset while playing; 0 = none */
+  readonly countIn: number;
 }
 
 export interface PartState {
@@ -152,6 +154,7 @@ export const DEFAULT_PRACTICE: PracticeSettings = {
   drillLength: 120,
   whenTimeUp: 'deal',
   musicalTime: 'synced',
+  countIn: 0,
 };
 
 interface Music {
@@ -446,6 +449,28 @@ export function createController(options: ControllerOptions): Controller {
     musicEverStarted = true;
   }
 
+  /** Sends the count-in's beats from `at`, at the drill's tempo and meter; returns when bar 1 starts. */
+  function countIn(at: Time, d: Drill): Time {
+    const bars = practice.countIn;
+    if (!bars) return at;
+    const m = d.values['rhythm.meter'] as Meter;
+    const length = 60 / (d.values['rhythm.tempo'] as number);
+    for (let i = 0; i < bars * m.beats; i++) {
+      publish({
+        type: 'count',
+        at: at + i * length,
+        duration: length,
+        data: {
+          beat: (i % m.beats) + 1,
+          bar: Math.floor(i / m.beats) + 1,
+          bars,
+          downbeat: i % m.beats === 0,
+        },
+      });
+    }
+    return at + bars * m.beats * length;
+  }
+
   function stopMusic(at: Time): void {
     if (!music) return;
     music = null;
@@ -712,10 +737,12 @@ export function createController(options: ControllerOptions): Controller {
             publish({ type: 'session', at, duration: null, data: { drillsDone } });
           }
           transport = 'running';
-          timer = { ...timer, runningSince: at };
-          if (practice.musicalTime !== 'off' && !music) startMusic(at, pausedBar, pausedProgBeat);
-          if (pending && !music) startPending(at);
-          else sendDrill(at);
+          const counting = practice.musicalTime !== 'off' && !music;
+          const begin = counting ? countIn(at, pending?.drill ?? drill) : at;
+          timer = { ...timer, runningSince: begin };
+          if (counting) startMusic(begin, pausedBar, pausedProgBeat);
+          if (pending && !music) startPending(begin);
+          else sendDrill(begin);
           break;
         }
         case 'pause': {
@@ -748,8 +775,11 @@ export function createController(options: ControllerOptions): Controller {
             cancel(now, 'all');
           } else cancel(now, ['drill']);
           if (running) {
-            timer = { length: lengthOf(), elapsed: 0, runningSince: at };
-            if (shouldMusicRun()) startMusic(at);
+            const begin = shouldMusicRun() ? countIn(at, drill) : at;
+            timer = { length: lengthOf(), elapsed: 0, runningSince: begin };
+            if (shouldMusicRun()) startMusic(begin);
+            sendDrill(begin);
+            break;
           } else {
             if (transport !== 'ready') transport = 'ready';
             timer = { length: lengthOf(), elapsed: 0, runningSince: null };

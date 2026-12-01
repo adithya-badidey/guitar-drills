@@ -94,7 +94,7 @@ function rig(practice: Partial<PracticeSettings> = {}, extra: Partial<Controller
   controller.practice({ drillLength: 60, whenTimeUp: 'deal', musicalTime: 'synced', ...practice });
   const log: { sentAt: number; event: ControllerEvent }[] = [];
   controller.events.ahead(
-    ['session', 'drill', 'next', 'bar', 'beat', 'cancel', 'chord', 'pass'],
+    ['session', 'drill', 'next', 'bar', 'beat', 'cancel', 'chord', 'pass', 'count'],
     (event) => log.push({ sentAt: now, event }),
   );
   return {
@@ -271,6 +271,44 @@ describe('the transport (FR-6, Section 6.1)', () => {
     const first = r.of('beat').find((b) => b.at > 20)!;
     expect(first.data).toMatchObject({ number: 1, bar: 1 });
     expect(r.of('drill').at(-1)!.duration).toBeCloseTo(60, 6);
+  });
+
+  it('counts in before bar 1 on Start, and again on Reset while playing', () => {
+    const r = rig({ countIn: 1 });
+    r.controller.transport('start');
+    const counts = r.of('count');
+    expect(counts.map((c) => c.data.beat)).toEqual([1, 2, 3, 4]);
+    expect(counts[0]!.at).toBeCloseTo(0.1, 6);
+    const begin = 0.1 + bar;
+    expect(r.of('drill').at(-1)!.at).toBeCloseTo(begin, 6);
+    r.run(5);
+    const first = r.of('beat')[0]!;
+    expect(first.at).toBeCloseTo(begin, 6);
+    expect(first.data).toMatchObject({ number: 1, bar: 1 });
+
+    r.run(30);
+    r.controller.transport('reset');
+    const again = r.of('count').filter((c) => c.at > 30);
+    expect(again).toHaveLength(4);
+    expect(again[0]!.at).toBeCloseTo(30.1, 6);
+    r.run(35);
+    const restart = r.of('beat').find((b) => b.at > 30)!;
+    expect(restart.at).toBeCloseTo(30.1 + bar, 6);
+    expect(restart.data).toMatchObject({ number: 1, bar: 1 });
+    // the timer only starts counting at bar 1
+    expect(r.of('drill').at(-1)!.duration).toBeCloseTo(60, 6);
+  });
+
+  it('pausing during the count-in cancels the rest of it', () => {
+    const r = rig({ countIn: 2 });
+    r.controller.transport('start');
+    r.run(1);
+    r.controller.transport('pause');
+    const cancel = r.of('cancel').at(-1)!;
+    expect(cancel.at).toBeCloseTo(1, 6);
+    expect(cancel.types).toBe('all');
+    r.run(10);
+    expect(r.of('beat')).toHaveLength(0);
   });
 
   it('pause cancels what was sent; resume sends the drill with the time left (Section 6.4)', () => {

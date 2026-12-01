@@ -68,6 +68,16 @@ export type ControllerEvent =
       }
     >
   | Span<'next', { readonly drill: Drill; readonly view: DrillView }>
+  /** a beat of the count-in before bar 1, on Start or on Reset while playing */
+  | Span<
+      'count',
+      {
+        readonly beat: number;
+        readonly bar: number;
+        readonly bars: number;
+        readonly downbeat: boolean;
+      }
+    >
   // musical time
   | Span<'pass', { readonly number: number }>
   | Span<
