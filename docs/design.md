@@ -1611,9 +1611,9 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
 
 - **Proves:** musical context (G-8), and parity with the old app.
 - **Tasks:**
-  - [ ] Rhythm parts: tempo, meter, genre and swing pools.
-  - [ ] Drums, chords and bass modules, porting the old app's grooves and comping.
-  - [ ] Progressions from the drill's scale, the progression display, and drill changes at the end of the progression.
+  - [x] Rhythm parts: tempo, meter, genre and swing pools.
+  - [x] Drums, chords and bass modules, porting the old app's grooves and comping.
+  - [x] Progressions from the drill's scale, the progression display, and drill changes at the end of the progression.
   - [ ] Manual listening check in every genre (Section 8.1).
 - **Done when:** everything the old app does, the new one does, and the old app can be retired.
 

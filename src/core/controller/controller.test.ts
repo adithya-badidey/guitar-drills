@@ -41,6 +41,21 @@ const curriculum: CurriculumPlugIn = {
         },
       ],
     },
+    {
+      id: 'chords',
+      title: 'Chords',
+      summary: '',
+      formats: [
+        {
+          pools: {
+            'harmony.what': { options: [{ kind: 'scale', scale: 'ionian' }], order: 'random' },
+            backing: { options: ['chords'], order: 'random' },
+            'harmony.progression': { options: ['I-vi-ii-V'], order: 'random' },
+            'rhythm.tempo': { options: [90], order: 'random' },
+          },
+        },
+      ],
+    },
   ],
 };
 
@@ -271,5 +286,58 @@ describe('saving (Section 7)', () => {
     });
     expect(again.state.get().drill.values).toEqual(r.controller.state.get().drill.values);
     expect(again.state.get().parts['harmony.key']!.pinned).toBe(true);
+  });
+});
+
+describe('progressions (FR-12, FR-13)', () => {
+  it('sends a chord on each chord change, before the beat at the same moment', () => {
+    const r = rig();
+    r.controller.lesson('chords');
+    r.controller.transport('start');
+    r.run(12);
+    const chords = r.of('chord');
+    expect(chords.slice(0, 4).map((c) => c.data.chord.numeral)).toEqual([
+      'Imaj7',
+      'vi7',
+      'ii7',
+      'V7',
+    ]);
+    const first = r.log.findIndex((l) => l.event.type === 'chord');
+    expect(r.log[first + 1]!.event.type).toBe('beat');
+    expect(r.of('pass')).toHaveLength(2);
+  });
+
+  it('waits for the end of the progression when time is up, but not for a hand deal (Q-56)', () => {
+    const r = rig();
+    r.controller.lesson('chords');
+    r.controller.transport('start');
+    const start = r.of('drill').at(-1)!.at;
+    r.run(80);
+    const change = r.of('drill').filter((d) => d.data.running && d.at > start + 1)[0]!;
+    const progression = 4 * bar;
+    const passes = (change.at - start) / progression;
+    expect(Math.abs(passes - Math.round(passes))).toBeLessThan(1e-6);
+    expect(change.at).toBeGreaterThanOrEqual(start + 60);
+
+    r.controller.transport('deal');
+    const dealtAt = r.now;
+    r.run(dealtAt + 4);
+    const byHand = r.of('drill').filter((d) => d.data.running && d.at > dealtAt)[0]!;
+    expect(byHand.at - dealtAt).toBeLessThanOrEqual(bar + 0.1);
+  });
+
+  it('resumes at the start of the bar it paused in, on the chord that was playing (Q-55)', () => {
+    const r = rig();
+    r.controller.lesson('chords');
+    r.controller.transport('start');
+    const start = r.of('drill').at(-1)!.at;
+    r.run(start + bar * 1.5);
+    r.controller.transport('pause');
+    r.run(r.now + 2);
+    r.controller.transport('start');
+    const resumed = r.now;
+    r.run(resumed + 0.5);
+    const chord = r.of('chord').filter((c) => c.at > resumed)[0]!;
+    expect(chord.data.chord.numeral).toBe('vi7');
   });
 });

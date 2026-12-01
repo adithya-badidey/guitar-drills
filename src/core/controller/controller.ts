@@ -154,6 +154,11 @@ interface Music {
   bar: number;
   /** the bar the last pause happened in, to restart from (Q-55) */
   barStartedAt: Time;
+  /** 0-based beat within the progression, and where the current bar started in it */
+  progBeat: number;
+  barProgBeat: number;
+  /** 1-based pass through the progression */
+  pass: number;
 }
 
 interface PendingDrill {
@@ -366,14 +371,27 @@ export function createController(options: ControllerOptions): Controller {
       runningSince: transport === 'running' ? at : null,
     };
     if (transport === 'time up') transport = 'ready';
-    if (music) music.bar = 1;
+    if (music) {
+      music.bar = 1;
+      music.progBeat = 0;
+      music.barProgBeat = 0;
+      music.pass = 1;
+    }
     pausedBar = 1;
+    pausedProgBeat = 0;
     sendDrill(at);
   }
 
   /** Where a new drill may start, when musical time is running (FR-13, Q-56). */
+  /** Chords sound only when the backing plays them. */
+  const progression = () => view.chords;
+  const progressionBeats = () => progression().reduce((sum, c) => sum + c.beats, 0);
+
+  /** The timer waits for the end of the progression; changes by hand don't (FR-13, Q-56). */
   function canStartAtBar(at: Time): boolean {
     if (!pending || at + EPSILON < pending.notBefore) return false;
+    if (pending.source === 'timer' && music && progression().length > 0 && music.progBeat !== 0)
+      return false;
     return true;
   }
 
@@ -389,8 +407,10 @@ export function createController(options: ControllerOptions): Controller {
     return musicEverStarted;
   }
 
-  function startMusic(at: Time, bar = 1): void {
-    music = { at, beat: 0, bar, barStartedAt: at };
+  function startMusic(at: Time, bar = 1, progBeat = 0): void {
+    const beats = progressionBeats();
+    const p = beats ? progBeat % beats : 0;
+    music = { at, beat: 0, bar, barStartedAt: at, progBeat: p, barProgBeat: p, pass: 1 };
     musicEverStarted = true;
   }
 
@@ -407,6 +427,7 @@ export function createController(options: ControllerOptions): Controller {
       if (music.beat === 0) {
         if (canStartAtBar(at)) startPending(at);
         music.barStartedAt = at;
+        music.barProgBeat = music.progBeat;
         const m = meterOf();
         if (!late) {
           publish({
@@ -424,6 +445,29 @@ export function createController(options: ControllerOptions): Controller {
         }
       }
       const m = meterOf();
+      const chords = progression();
+      if (chords.length && !late) {
+        if (music.progBeat === 0) {
+          publish({
+            type: 'pass',
+            at,
+            duration: progressionBeats() * beatLength(),
+            data: { number: music.pass },
+          });
+        }
+        let start = 0;
+        chords.forEach((c, index) => {
+          if (start === music!.progBeat) {
+            publish({
+              type: 'chord',
+              at,
+              duration: c.beats * beatLength(),
+              data: { chord: c.chord, index, of: chords.length },
+            });
+          }
+          start += c.beats;
+        });
+      }
       if (!late) {
         let groupStart = false;
         let sum = 0;
@@ -440,6 +484,13 @@ export function createController(options: ControllerOptions): Controller {
       }
       music.at = at + beatLength();
       music.beat += 1;
+      if (chords.length) {
+        music.progBeat += 1;
+        if (music.progBeat >= progressionBeats()) {
+          music.progBeat = 0;
+          music.pass += 1;
+        }
+      }
       if (music.beat >= m.beats) {
         music.beat = 0;
         music.bar += 1;
@@ -591,7 +642,7 @@ export function createController(options: ControllerOptions): Controller {
           }
           transport = 'running';
           timer = { ...timer, runningSince: at };
-          if (practice.musicalTime !== 'off' && !music) startMusic(at, pausedBar);
+          if (practice.musicalTime !== 'off' && !music) startMusic(at, pausedBar, pausedProgBeat);
           if (pending && !music) startPending(at);
           else sendDrill(at);
           break;
@@ -603,6 +654,7 @@ export function createController(options: ControllerOptions): Controller {
           timer = { ...timer, runningSince: null };
           if (practice.musicalTime === 'synced' && music) {
             pausedBar = music.beat === 0 ? music.bar - 1 || 1 : music.bar;
+            pausedProgBeat = music.barProgBeat;
             music = null;
             cancel(now, 'all');
           } else cancel(now, ['drill']);
@@ -665,6 +717,7 @@ export function createController(options: ControllerOptions): Controller {
   };
 
   let pausedBar = 1;
+  let pausedProgBeat = 0;
 
   function syncTimer(now: Time): void {
     if (timer.runningSince === null) return;

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chordOf,
+  chordOn,
+  chordSymbol,
   degree,
   modeTonic,
   nameScale,
@@ -86,5 +89,24 @@ describe('naming scales (FR-32)', () => {
     const p = parentOf(note('D'), scaleType('dorian'))!;
     expect(noteName(p.parentKey)).toBe('C');
     expect(p.mode).toBe(2);
+  });
+});
+
+describe('chords (FR-12)', () => {
+  it('builds a ii–V–I in C Ionian', () => {
+    const c = note('C');
+    const ionian = scaleType('ionian');
+    expect([1, 4, 0].map((i) => chordSymbol(chordOn(c, ionian, i)))).toEqual([
+      'Dm7',
+      'G7',
+      'Cmaj7',
+    ]);
+    expect([1, 4, 0].map((i) => chordOn(c, ionian, i).numeral)).toEqual(['ii7', 'V7', 'Imaj7']);
+  });
+  it('names chords from a pentatonic sensibly', () => {
+    expect(chordSymbol(chordOn(note('A'), scaleType('minor-pentatonic'), 0))).toBe('Am7');
+  });
+  it('spells chords from a quality', () => {
+    expect(chordOf(note('Bb'), 'm7').notes.map((n) => n.name)).toEqual(['B♭', 'D♭', 'F', 'A♭']);
   });
 });
