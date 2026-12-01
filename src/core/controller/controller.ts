@@ -762,6 +762,8 @@ export function createController(options: ControllerOptions): Controller {
   drill = first;
   view = viewOf(first, definitions);
   timer = { ...timer, length: lengthOf() };
+  // Displays show the drill before you press Start.
+  sendDrill(clock.now());
   state.set(snapshot());
   return controller;
 
