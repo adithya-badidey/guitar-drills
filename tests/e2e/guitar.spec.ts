@@ -21,7 +21,7 @@ test('guitar lessons deal strings and frets, pins hold, and settings survive a r
   await harmony.getByRole('button', { name: 'Pin Key' }).click();
   for (let i = 0; i < 3; i++) {
     await page.getByRole('button', { name: 'Pause' }).click();
-    await page.getByRole('button', { name: 'New drill' }).click();
+    await page.getByRole('button', { name: 'Next drill' }).click();
     await page.getByRole('button', { name: 'Resume' }).click();
   }
   await expect(key).toHaveValue(before);

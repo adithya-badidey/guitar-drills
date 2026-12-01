@@ -3,7 +3,7 @@ title: "Guitar Drills: software design"
 status: accepted           # draft | in-review | accepted | superseded
 mode: design             # design | review | as-built
 scope: "Whole system (new design)"
-version: 1.2.0
+version: 1.3.0
 authors: [Adithya B, Claude]
 reviewers: [Adithya B]
 created: 2026-11-29
@@ -63,6 +63,7 @@ changelog:
   - { version: 1.0.0, date: 2026-11-30, change: "Sections 9 to 11 agreed. Design accepted" }
   - { version: 1.1.0, date: 2026-11-30, change: "M0 to M5 built. As-built notes added to Section 11" }
   - { version: 1.2.0, date: 2026-11-30, change: "As built: lessons can have a length in drills" }
+  - { version: 1.3.0, date: 2026-11-30, change: "Reset goes back to the start of the same drill and keeps playing; New drill renamed Next drill (FR-6, FR-10, Section 6.1)" }
   - { version: 0.4.0, date: 2026-11-30, change: "Goals and requirements merged into Section 2, with requirements nested under each goal; new goal G-8 Musical context; later sections renumbered" }
   - { version: 0.4.1, date: 2026-11-30, change: "G-2 retired; FR-16 lookahead explained; control surface (FR-34) and lesson defaults (FR-33) added; Q-9 to Q-14 resolved" }
   - { version: 0.4.2, date: 2026-11-30, change: "Control surface panels arrangeable; presentations added (FR-35); Q-15 and Q-16 resolved" }
@@ -230,10 +231,10 @@ A session runs on its own, and anything I might need is one glance or one keystr
 
 | ID | Requirement | Priority | Acceptance |
 |---|---|---|---|
-| FR-6 | Drill timer controls: drill length (including no limit, counting up), start, pause and reset, and what happens when time is up (deal the next drill, or stop). Reset, when already stopped, deals a new drill. | Must | Each control behaves as described, in tests with a fake clock. With "deal the next drill" on, a session of any length runs with no input. |
+| FR-6 | Drill timer controls: drill length (including no limit, counting up), start, pause and reset, and what happens when time is up (deal the next drill, or stop). Reset goes back to the start of the same drill, however often you press it (still playing if it was); Next drill moves on. | Must | Each control behaves as described, in tests with a fake clock. With "deal the next drill" on, a session of any length runs with no input. |
 | FR-9 | Musical time can run always, run only while the drill timer runs, or be off. | Must | In "synced" mode, pausing the timer stops musical time, and resuming starts it again. |
 | FR-14 | The next drill is announced shortly before time is up. | Must | An "up next" event arrives 10 seconds before the end of a timed drill. |
-| FR-10 | Keyboard shortcuts: Space starts or pauses, R deals a new drill, B turns musical time on or off. | Must | Each works whenever focus isn't in a text field. |
+| FR-10 | Keyboard shortcuts: Space starts or pauses, R deals the next drill (the Next drill button), B turns musical time on or off. | Must | Each works whenever focus isn't in a text field. |
 | FR-22 | **Timer display module:** time remaining, progress bar, session time, drills done, and up next. | Must | Readable at a glance at any supported size. |
 | FR-23 | **Beat lights module:** the beat within the bar, with its groupings and the downbeat marked. | Must | Lights match the beat events, in any meter. |
 | FR-30 | **Cues module:** count-down beeps for the last 3 seconds, and a sound at each drill change. | Must | Can be switched off. |
@@ -959,10 +960,9 @@ stateDiagram-v2
   Paused --> Running : start
   Running --> Running : time is up, set to deal
   Running --> TimeUp : time is up, set to stop
-  Running --> Ready : reset
+  Running --> Running : reset (back to bar 1)
   Paused --> Ready : reset
   TimeUp --> Ready : reset
-  Ready --> Ready : reset again deals a new drill
 ```
 
 Whether musical time runs in each state:
@@ -974,7 +974,7 @@ Whether musical time runs in each state:
 | **Off** | Silent | Silent | Silent | Silent |
 
 **Rules:**
-- Reset puts the timer back to the full drill length and keeps the drill. Reset when already Ready deals a new drill (FR-6).
+- Reset goes back to the start of the same drill, however often you press it (FR-6): the timer is full again and the music restarts from bar 1. While running it keeps running; paused or time up, it waits for Start. A drill waiting to start is dropped. Next drill (R) deals a new one.
 - Deal (R) never changes the state: it makes a waiting drill (Section 6.3) and the state carries on.
 - The first start in a session also starts the audio engine. Browsers only allow sound to start from a key press or a tap, so the shell does this inside the start key's handler, before calling `transport('start')`.
 - Anything that starts sound starts one lookahead (about 100 ms) in the future, so sound modules always have time to schedule it.

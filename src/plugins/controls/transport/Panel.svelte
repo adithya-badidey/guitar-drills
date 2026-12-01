@@ -24,7 +24,7 @@
     </button>
   {/if}
   <button onclick={() => source.transport('reset')}>Reset</button>
-  <button onclick={() => source.transport('deal')} aria-keyshortcuts="R">New drill</button>
+  <button onclick={() => source.transport('deal')} aria-keyshortcuts="R">Next drill</button>
   {#if $ctl.waiting}
     <span class="waiting" aria-live="polite">Next: {$ctl.waiting.view.title}</span>
   {/if}

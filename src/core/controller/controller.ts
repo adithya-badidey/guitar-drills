@@ -732,19 +732,30 @@ export function createController(options: ControllerOptions): Controller {
           break;
         }
         case 'reset': {
-          if (transport === 'ready') {
-            wait(dealDrill(drill), now);
-            break;
+          // Back to the start of the same drill, however often you press it.
+          // While playing it keeps playing, from bar 1; otherwise it waits for Start.
+          const running = transport === 'running';
+          const at = running ? now + lookahead : now;
+          // A drill waiting to start is dropped: reset stays on this one.
+          if (pending) {
+            pending = null;
+            cancel(now, ['next']);
           }
-          transport = 'ready';
-          timer = { length: lengthOf(), elapsed: 0, runningSince: null };
-          if (pending?.source === 'timer') pending = null;
-          if (practice.musicalTime === 'synced' && music) {
+          pausedBar = 1;
+          pausedProgBeat = 0;
+          if (music) {
             music = null;
-            pausedBar = 1;
             cancel(now, 'all');
-          } else cancel(now, ['drill', 'next']);
-          sendDrill(now);
+          } else cancel(now, ['drill']);
+          if (running) {
+            timer = { length: lengthOf(), elapsed: 0, runningSince: at };
+            if (shouldMusicRun()) startMusic(at);
+          } else {
+            if (transport !== 'ready') transport = 'ready';
+            timer = { length: lengthOf(), elapsed: 0, runningSince: null };
+            if (practice.musicalTime === 'always' && musicEverStarted) startMusic(at);
+          }
+          sendDrill(at);
           break;
         }
         case 'deal': {

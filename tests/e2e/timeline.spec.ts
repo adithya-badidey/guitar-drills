@@ -18,7 +18,7 @@ test('start, a drill runs to the beat, pause and resume (M1)', async ({ page }) 
 
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
-  await page.getByRole('button', { name: 'New drill' }).click();
+  await page.getByRole('button', { name: 'Next drill' }).click();
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
   expect(errors).toEqual([]);

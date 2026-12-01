@@ -223,7 +223,7 @@ describe('a drill changes on the bar line (FR-13, FR-14)', () => {
 });
 
 describe('the transport (FR-6, Section 6.1)', () => {
-  it('stops when time is up, if set to stop; reset, then reset again deals', () => {
+  it('stops when time is up, if set to stop; reset keeps the drill, however often', () => {
     const r = rig({ whenTimeUp: 'stop' });
     r.controller.transport('start');
     r.run(61);
@@ -235,7 +235,42 @@ describe('the transport (FR-6, Section 6.1)', () => {
     expect(r.controller.state.get().transport).toBe('ready');
     expect(r.controller.state.get().drill).toEqual(before);
     r.controller.transport('reset');
-    expect(r.controller.state.get().drill).not.toEqual(before);
+    r.controller.transport('reset');
+    expect(r.controller.state.get().drill).toEqual(before);
+  });
+
+  it('reset while playing goes back to bar 1 of the same drill and keeps playing', () => {
+    const r = rig();
+    r.controller.transport('start');
+    const before = r.controller.state.get().drill;
+    r.run(20);
+    r.controller.transport('deal');
+    r.controller.transport('reset');
+    const state = r.controller.state.get();
+    expect(state.transport).toBe('running');
+    expect(state.drill).toEqual(before);
+    expect(state.waiting).toBeNull();
+    const drill = r.of('drill').at(-1)!;
+    expect(drill.at).toBeCloseTo(20.1, 6);
+    expect(drill.duration).toBeCloseTo(60, 6);
+    r.run(21);
+    const first = r.of('beat').find((b) => b.at > 20)!;
+    expect(first.at).toBeCloseTo(20.1, 6);
+    expect(first.data).toMatchObject({ number: 1, bar: 1 });
+  });
+
+  it('reset while paused goes back to the start, ready for Start', () => {
+    const r = rig();
+    r.controller.transport('start');
+    r.run(20);
+    r.controller.transport('pause');
+    r.controller.transport('reset');
+    expect(r.controller.state.get().transport).toBe('ready');
+    r.controller.transport('start');
+    r.run(21);
+    const first = r.of('beat').find((b) => b.at > 20)!;
+    expect(first.data).toMatchObject({ number: 1, bar: 1 });
+    expect(r.of('drill').at(-1)!.duration).toBeCloseTo(60, 6);
   });
 
   it('pause cancels what was sent; resume sends the drill with the time left (Section 6.4)', () => {
