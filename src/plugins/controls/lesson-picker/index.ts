@@ -1,7 +1,7 @@
 import type { Control } from '../../../core/plugin';
 import Panel from './Panel.svelte';
 
-export type Section = 'steps' | 'focus' | 'hear' | 'links';
+export type Section = 'steps' | 'focus' | 'links';
 
 export interface LessonPanelSettings {
   /** which sections are expanded, remembered between visits */
@@ -15,6 +15,6 @@ export const lessonPicker: Control<LessonPanelSettings> = {
   panel: Panel,
   settings: {
     version: 1,
-    defaults: { open: { steps: true, focus: true, hear: false, links: false } },
+    defaults: { open: { steps: true, focus: true, links: false } },
   },
 };

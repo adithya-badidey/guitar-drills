@@ -1,14 +1,12 @@
 <script lang="ts">
   import type { PanelProps } from '../../../core/plugin';
   import type { Controller } from '../../../core/controller';
-  import { whatYouHear } from './hear';
   import { render } from './links';
   import type { LessonPanelSettings, Section } from './index';
 
   let { source, settings, setSettings }: PanelProps<Controller, LessonPanelSettings> = $props();
   const ctl = $derived(source.state);
   const lesson = $derived($ctl.lesson);
-  const hear = $derived(whatYouHear($ctl.waiting?.view ?? $ctl.view));
   const links = $derived((lesson.links ?? []).map((l) => ({ kind: l.kind, ...render(l) })));
   const KINDS = [
     { kind: 'listen', title: 'Listen' },
@@ -52,13 +50,6 @@
     </ul>
   </details>
 {/if}
-
-<details open={settings.open.hear} ontoggle={(e) => toggle('hear', e.currentTarget.open)}>
-  <summary>What you’ll hear</summary>
-  <ul>
-    {#each hear as line, i (i)}<li>{line}</li>{/each}
-  </ul>
-</details>
 
 {#if links.length}
   <details open={settings.open.links} ontoggle={(e) => toggle('links', e.currentTarget.open)}>
