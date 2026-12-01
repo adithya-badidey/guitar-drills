@@ -262,16 +262,18 @@
       {#each shownIn('modules') as p (p.id)}{@render frame(p.id)}{/each}
       <details class="more" open={arranging}>
         <summary>Panels in this layout</summary>
-        {#each current as p (p.id)}
-          <label>
-            <input
-              type="checkbox"
-              checked={p.shown}
-              onchange={(e) => update(setShown(current, p.id, e.currentTarget.checked))}
-            />
-            {byId.get(p.id)?.title}
-          </label>
-        {/each}
+        <div class="tiles">
+          {#each current as p (p.id)}
+            <label class:on={p.shown}>
+              <input
+                type="checkbox"
+                checked={p.shown}
+                onchange={(e) => update(setShown(current, p.id, e.currentTarget.checked))}
+              />
+              {byId.get(p.id)?.title}
+            </label>
+          {/each}
+        </div>
       </details>
     </div>
   </main>
@@ -370,9 +372,28 @@
     grid-column: 1 / -1;
     color: var(--muted);
   }
-  .more label {
-    margin-right: 1rem;
-    white-space: nowrap;
+  .more summary {
+    cursor: pointer;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+  }
+  .tiles label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .tiles label.on {
+    border-color: var(--muted);
+    color: var(--text);
   }
   .notice {
     color: var(--accent);
