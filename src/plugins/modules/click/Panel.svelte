@@ -46,4 +46,9 @@
     gap: 0.5rem 1rem;
     align-items: center;
   }
+  .row label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
 </style>

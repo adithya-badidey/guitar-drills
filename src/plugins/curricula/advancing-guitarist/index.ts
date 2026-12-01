@@ -66,6 +66,17 @@ export const advancingGuitarist: CurriculumPlugIn = {
   lessons: [
     {
       id: 'ag-1.1',
+      steps: [
+        "Pick the dealt string and find the mode's root on it.",
+        'Play the mode up the string to the 12th fret and back, one note per beat.',
+        "Say each note's name, or its degree, as you play it.",
+        "When that's easy, play it in 8ths, then skip notes (every other note, then in 3rds).",
+      ],
+      focus: [
+        "Hearing how the same seven notes sound different over a new root: that's the mode.",
+        'Seeing the scale as distances along one string, not as box shapes.',
+        'Keeping your eyes on the fretboard rather than on the screen.',
+      ],
       title: '1.1 Single string, modes of C',
       summary: 'Play each mode of C major up and down one string, along the whole neck.',
       formats: [
@@ -80,12 +91,30 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.1a',
+      steps: [
+        "Find the key's root on the dealt string.",
+        'Play the mode up and down the string, naming each note.',
+        'Then improvise freely on that string alone, landing phrases on the root.',
+      ],
+      focus: [
+        "Knowing every note's name in any key, on one string.",
+        "Hearing each mode's character note (Dorian's 6th, Lydian's ♯4, Mixolydian's ♭7) against the drone.",
+      ],
       title: '1.1a Single string, all keys',
       summary: 'As 1.1, with any mode of the major scale in any key.',
       formats: [singleStringAllKeys],
     },
     {
       id: 'ag-1.2',
+      steps: [
+        "Find the mode's root on the lower of the two strings.",
+        'Play the mode using only those two strings, moving up the neck in small groups of 3 or 4 notes.',
+        'Slide or shift between groups; find the fingerings that feel natural.',
+      ],
+      focus: [
+        'Small, movable fingerings you can carry anywhere on the neck.',
+        'The shape of the gap between the two strings (a 4th, or a 3rd between strings 2 and 3).',
+      ],
       title: '1.2 Two adjacent strings, modes of C',
       summary:
         'Find small fingerings for each mode of C major on a pair of neighbouring strings, and move them along the neck.',
@@ -101,12 +130,30 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.2a',
+      steps: [
+        "Find the key's root on either string.",
+        'Play the mode up and down the pair of strings, then improvise on them.',
+        'Use slides and shifts to travel the whole neck.',
+      ],
+      focus: [
+        'Moving fluently along the neck rather than across it.',
+        "Hearing the mode's colour over the drone in every key.",
+      ],
       title: '1.2a Two adjacent strings, all keys',
       summary: 'As 1.2, with any mode of the major scale in any key.',
       formats: [pairsAllKeys],
     },
     {
       id: 'ag-1.3',
+      steps: [
+        "Choose one string as the 'held' voice: play a note there and keep returning to it.",
+        'Move through the scale on the other string while the held note repeats.',
+        'Swap: hold on the other string and move the first.',
+      ],
+      focus: [
+        'Hearing two independent voices at once, the start of counterpoint.',
+        'The intervals between the voices: which sound sweet (3rds, 6ths), which rub (2nds, 7ths).',
+      ],
       title: '1.3 Two strings as two voices',
       summary:
         'Treat two strings as two voices: hold or repeat a note on one while the other moves through the scale.',
@@ -123,6 +170,15 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.4',
+      steps: [
+        'Play the mode across all six strings in the open position (frets 0 to 4).',
+        'Use open strings wherever the scale contains them.',
+        'Then improvise in the open position, letting open strings ring.',
+      ],
+      focus: [
+        'Where the open strings fit in each key: some keys have many, some none.',
+        'Letting notes ring into each other for a fuller sound.',
+      ],
       title: '1.4 The open position',
       summary:
         'Play the mode across all six strings in the open position, using open strings wherever the scale allows.',
@@ -139,12 +195,30 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.5',
+      steps: [
+        'Stay inside the dealt 5-fret window on all six strings.',
+        'Play the mode from the lowest note in the window to the highest and back.',
+        "Improvise without leaving the window, even when it's tempting.",
+      ],
+      focus: [
+        'Knowing every scale note inside one position, without shifting.',
+        'Starting and ending phrases on different strings.',
+      ],
       title: '1.5 Position playing',
       summary: 'Stay inside one 5-fret position across all six strings.',
       formats: [position],
     },
     {
       id: 'ag-1.6',
+      steps: [
+        'Start in the dealt format: one string, two strings or one position.',
+        'After a minute, start moving between formats: run up a string into a position, or out of a position onto two strings.',
+        'Aim for one continuous line that crosses the whole neck.',
+      ],
+      focus: [
+        'Joining the maps from lessons 1.1 to 1.5 into one fretboard.',
+        'Never stopping the line while you change format.',
+      ],
       title: '1.6 Combination playing',
       summary:
         'Start in the dealt format (one string, two strings or one position), then move freely between them.',

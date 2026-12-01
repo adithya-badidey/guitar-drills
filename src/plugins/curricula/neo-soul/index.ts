@@ -45,6 +45,12 @@ const lessons: Lesson[] = [
   // Stage 1: feel and shapes
   {
     id: 'n1',
+    steps: [
+      'Play short stabs of a maj9 shape, locked to the kick drum.',
+      'Mute the strings between stabs so each one is short.',
+      "Don't play any other notes; just feel.",
+    ],
+    focus: ['Laid-back time: sit a little behind the beat.', 'Short, percussive chords.'],
     title: 'N1 Feel-only stabs',
     summary:
       'Short maj9 stabs locked to the kick drum, and nothing else. All feel, no notes to think about.',
@@ -65,6 +71,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n2',
+    steps: [
+      'Play each chord as a triad, then add the 7th, then the 9th.',
+      'Keep the 7th on top, then the 9th on top.',
+    ],
+    focus: ['How each added note changes the colour of the chord.'],
     title: 'N2 Triad to 7th to 9th',
     summary:
       'Grow each chord from a triad to a 7th to a 9th, with the 7th and then the 9th on top.',
@@ -87,6 +98,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n3',
+    steps: [
+      'Hold one chord shape.',
+      'Decorate it with the ornament shown, such as a hammer-on from the 6th to the 7th, on beat 2.',
+      "Repeat until it's relaxed and in time.",
+    ],
+    focus: [
+      'Ornaments that keep the chord ringing.',
+      'Placing the ornament at the same spot each bar.',
+    ],
     title: 'N3 Ornaments on a held shape',
     summary:
       'Hold one chord shape and decorate it: hammer from the 6th to the 7th in major, hammer onto the 9th in minor, slide into a target.',
@@ -113,6 +133,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n4',
+    steps: [
+      'Play the same shape family on each chord of the key, a bar each, along strings 4 to 1.',
+      'Keep the top note moving smoothly.',
+    ],
+    focus: ['Seeing one shape across the whole neck.'],
     title: 'N4 One shape across the neck',
     summary:
       'The same shape family on every chord of the key, a bar each, moving along strings 4 to 1.',
@@ -136,6 +161,11 @@ const lessons: Lesson[] = [
   // Stage 2: lines, fills and double stops
   {
     id: 'n5',
+    steps: [
+      "Play the minor pentatonic rooted on the key's 6th degree.",
+      "Land on each chord's root as it arrives.",
+    ],
+    focus: ['Why the relative-minor pentatonic works over a major loop.'],
     title: 'N5 Relative-minor pentatonic over a major loop',
     summary:
       'Over I–vi–IV–V, play the minor pentatonic rooted on the 6th of the key. Land on each chord’s root as it changes.',
@@ -156,6 +186,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n6',
+    steps: [
+      'Stab the chord on beat 1.',
+      'Fill the rest of the bar with a short pentatonic phrase.',
+      'Land the fill on a chord tone of the next chord.',
+    ],
+    focus: ['Switching between rhythm and lead without dropping the time.'],
     title: 'N6 Stab and fill',
     summary:
       'Stab the chord on beat 1, then fill with a pentatonic phrase that lands on a chord tone of the next chord. The band leaves the chords to you.',
@@ -175,6 +211,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n7',
+    steps: [
+      'Fret the root with your thumb on string 6, and the chord on the higher strings.',
+      'Add pentatonic embellishments, moving from a chord tone to the next scale note.',
+    ],
+    focus: ['The Hendrix and Mayfield way of playing chords and melody together.'],
     title: 'N7 Thumb-over shapes',
     summary:
       'Root with the thumb on string 6, chord on top, and pentatonic embellishments from a chord tone to the next scale note.',
@@ -196,6 +237,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n8',
+    steps: [
+      'Play the major scale harmonised in 3rds on the dealt string pair.',
+      "At each chord change, land the pair whose lower note is the chord's 3rd.",
+    ],
+    focus: ['Two-note shapes that move smoothly through the key.'],
     title: 'N8 Double stops in 3rds',
     summary:
       'The major scale harmonised in 3rds over a I–IV vamp. Land the pair whose lower note is the chord’s 3rd on each change.',
@@ -216,6 +262,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n9',
+    steps: [
+      'Play the scale in 6ths on skipped strings, then in 4ths.',
+      'Land on chord tones at each change.',
+    ],
+    focus: ['The open, gospel-like sound of 6ths.'],
     title: 'N9 Double stops in 4ths and 6ths',
     summary: 'The same vamp in 6ths on skipped string pairs, then 4ths, landing on chord tones.',
     formats: [
@@ -235,6 +286,12 @@ const lessons: Lesson[] = [
   // Stage 3: progression vocabulary
   {
     id: 'n10',
+    steps: [
+      "Learn the loop's chords in the dealt key.",
+      'Keep the 7th of each chord on top.',
+      'Vary the voicing each time the loop repeats.',
+    ],
+    focus: ['Knowing the classic loops in every key.'],
     title: 'N10 Ten progressions in all keys',
     summary:
       'One of ten classic loops per drill, two passes in each key round the cycle of 4ths. Keep the 7th of each chord on top.',
@@ -254,6 +311,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n11',
+    steps: [
+      'Play the progression and find the borrowed iv chord.',
+      'Bring out its ♭3, the note from the minor key.',
+    ],
+    focus: ['The bittersweet sound of the borrowed iv chord.'],
     title: 'N11 Modal mixture',
     summary:
       'Borrow the iv chord from the minor key. Its ♭3 is the note that colours the progression.',
@@ -275,6 +337,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n12',
+    steps: [
+      'Stack 4ths on the top strings over the drone.',
+      'Move the stack through the scale, then slide the lower notes chromatically under a fixed top note.',
+    ],
+    focus: ['The floating, unresolved sound of quartal harmony.'],
     title: 'N12 Quartals over a pedal',
     summary:
       'Stacks of 4ths moving through the scale over one bass note, then sliding the lower voices chromatically under a fixed top note.',
@@ -296,6 +363,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n13',
+    steps: [
+      "Play lines from the key's scale over the loop.",
+      "Land on each chord's 3rd as it arrives, connecting two positions.",
+    ],
+    focus: ['Following the changes with a single line.'],
     title: 'N13 Major and minor lines over loops',
     summary:
       'Lines from the key’s scale over ii–V–I and I–vi–IV–V, joining two positions, landing on each 3rd.',
@@ -315,6 +387,12 @@ const lessons: Lesson[] = [
   // Stage 4: gospel colours
   {
     id: 'n14',
+    steps: [
+      'Play the progression, slowly at first.',
+      'Notice the passing chord between the main chords.',
+      'Land on the 3rd of I after each passing chord.',
+    ],
+    focus: ['How passing chords create movement toward I.'],
     title: 'N14 Passing chords',
     summary:
       'A diminished passing chord from IV back to I, a sus on IV, and a tritone-substitute dominant before I.',
@@ -337,6 +415,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n15',
+    steps: [
+      'Play the minor ii–V–i with 9th chords.',
+      'On the altered dominant, lean on the ♭9 or ♯9.',
+      'Land on the 9 of the i chord.',
+    ],
+    focus: ['Tension and release with neo-soul colours.'],
     title: 'N15 Minor ii–V–i with an altered dominant',
     summary:
       '9th chords in minor, with an altered dominant. Use its ♭9 or ♯9, and land on the 9 of the i.',
@@ -359,6 +443,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n16',
+    steps: [
+      'Solo over the loop.',
+      'At each chord change, play a chord voicing with your melody note on top.',
+    ],
+    focus: ['Mixing chords and single notes in one part.'],
     title: 'N16 Chords inside solos',
     summary: 'Solo over a loop, and put a melody note on top of a chord voicing at each change.',
     formats: [
@@ -377,6 +466,10 @@ const lessons: Lesson[] = [
   // Stage 5: styles and performance
   {
     id: 'n17',
+    steps: [
+      'Try the style shown, such as flutter chords, double-stop waves or octaves, over the vamp.',
+    ],
+    focus: ["One player's signature sound, as a study."],
     title: 'N17 Style studies',
     summary:
       'Optional studies, one player’s idea each: flutter chords, double-stop waves around a chord, octaves, and triads.',
@@ -399,6 +492,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n18',
+    steps: [
+      'Play the loop as a performance: verse and chorus.',
+      'Shape it: sparse in the verse, fuller in the chorus.',
+    ],
+    focus: ['Making a part that serves a song.'],
     title: 'N18 Performance loops',
     summary: 'Longer loops with a verse and a chorus. Play the whole thing as a performance.',
     formats: [

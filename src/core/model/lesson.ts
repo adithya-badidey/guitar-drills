@@ -12,6 +12,10 @@ export interface Lesson {
   readonly title: string;
   /** what you practise, in our own words */
   readonly summary: string;
+  /** how to practise it, step by step */
+  readonly steps?: readonly string[];
+  /** what to pay attention to while you play */
+  readonly focus?: readonly string[];
   /** one or more formats; with several, one is picked per drill (a rotation) */
   readonly formats: readonly DrillFormat[];
 }

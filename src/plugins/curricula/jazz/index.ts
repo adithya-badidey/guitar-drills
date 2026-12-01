@@ -46,6 +46,16 @@ const lessons: Lesson[] = [
   // Stage 1: time, the blues and modal vamps
   {
     id: 'j1',
+    steps: [
+      'Listen to two bars of the band, then answer with a two-bar phrase.',
+      'Use only the two or three notes shown as targets at first.',
+      'End each phrase on beat 1 or beat 3.',
+      'Vary the rhythm of your answers before you vary the notes.',
+    ],
+    focus: [
+      'Swing feel: long-short 8ths, with the backbeat on 2 and 4.',
+      'Leaving space: the rests are as important as the notes.',
+    ],
     title: 'J1 Swing time and call-and-response',
     summary:
       'Over one dominant chord, answer each two-bar phrase with two or three chosen notes. End phrases on beat 1 or 3.',
@@ -65,6 +75,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j2',
+    steps: [
+      'Play the blues scale in the dealt position, up and down, to warm up.',
+      'Improvise over the 12 bars, landing on the root as each chord arrives.',
+      'On the I chord, bend or slide from the ♭3 up to the 3.',
+    ],
+    focus: [
+      'Following the form: count the 12 bars and feel where the IV and V chords come.',
+      "The 'blue' tension between ♭3 and 3.",
+    ],
     title: 'J2 Blues scale and major pentatonic',
     summary:
       'Play blues and pentatonic lines over a 12-bar blues. Aim for the root, and bend the ♭3 up to the 3 on the I chord.',
@@ -83,6 +102,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j3',
+    steps: [
+      'Play minor pentatonic in the dealt position.',
+      'Improvise over the minor blues, landing on the root or ♭3 at each chord change.',
+    ],
+    focus: ['The darker sound of the minor blues, especially the ♭VI7 to V7 in bars 9 and 10.'],
     title: 'J3 Minor pentatonic over a minor blues',
     summary:
       'Minor pentatonic lines over a minor blues, landing on the root or ♭3 as the chords change.',
@@ -101,6 +125,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j4',
+    steps: [
+      'Play the Dorian scale over the m7 vamp.',
+      'Make phrases that lean on the 3rd and the 6th; those two notes make it Dorian.',
+      'When the vamp gets shorter, keep the same ideas going at the faster rate of change.',
+    ],
+    focus: [
+      "The natural 6th: it's what makes Dorian brighter than plain minor.",
+      'Staying relaxed while the vamp sits on one chord for a long time.',
+    ],
     title: 'J4 Dorian vamps, long then short',
     summary:
       'A minor 7th vamp with Dorian. Bring out the 3rd and 6th, the Dorian colour. The vamp halves in length after the first drills.',
@@ -125,6 +158,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j5',
+    steps: [
+      'Make up a four-note motif.',
+      'Repeat it, changing only the rhythm: start it on a different beat, stretch it, shorten it.',
+      'Then move it to the other register (low strings or high strings).',
+    ],
+    focus: [
+      'Developing one idea instead of playing lots of different ones.',
+      'Rhythm as the main tool of variation.',
+    ],
     title: 'J5 Motif development',
     summary:
       'Pick a four-note motif and keep it, changing only its rhythm and placement, first on the low strings, then the high.',
@@ -150,6 +192,12 @@ const lessons: Lesson[] = [
   // Stage 2: the neck and arpeggios
   {
     id: 'j6',
+    steps: [
+      'Play the major scale in the dealt position from its lowest note to its highest.',
+      "Call out a degree ('the 6th') and find it instantly in that position.",
+      'Change key round the cycle of 4ths with each drill.',
+    ],
+    focus: ["Knowing every degree's location in every position, not just the root."],
     title: 'J6 Major scale in five positions',
     summary:
       'Play the major scale in one position at a time, naming degrees as you go. Keys go round the cycle of 4ths.',
@@ -167,6 +215,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j7',
+    steps: [
+      'For each chord, play its arpeggio (1-3-5-7) up and back down in the position.',
+      'Start each new arpeggio on a different chord tone: the 3rd, then the 5th, then the 7th.',
+      'Change chord exactly when the band does.',
+    ],
+    focus: [
+      "Hearing each chord's quality: maj7, m7, dominant 7, m7♭5.",
+      'Smooth movement from one arpeggio to the next without leaving the position.',
+    ],
     title: 'J7 Diatonic 7th arpeggios',
     summary:
       'Arpeggiate every chord of the key in one position, a bar each. Start each arpeggio on a different chord tone.',
@@ -188,6 +245,14 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j8',
+    steps: [
+      'Play the major scale along the dealt string (or pair of strings), all the way up the neck.',
+      'Then play the 7th arpeggios of the key the same way.',
+    ],
+    focus: [
+      "Seeing scales and chords as intervals along a string, Goodrick's way.",
+      'Connecting what you know in positions to the length of the neck.',
+    ],
     title: 'J8 Single-string and two-string maps',
     summary:
       'The major scale, then its 7th arpeggios, on one string and then two neighbouring strings, along the whole neck.',
@@ -216,6 +281,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j9',
+    steps: [
+      'Find the 3rd of the dominant chord in your position before the bar starts.',
+      "Land on it on beat 1, then improvise to the next chord's 3rd.",
+      'In later drills, aim for the 7th instead. The chords get shorter as you go.',
+    ],
+    focus: [
+      'Hearing the 3rd and 7th: they define a dominant chord.',
+      'Planning one chord ahead so you arrive on time.',
+    ],
     title: 'J9 Dominant cycle chord tones',
     summary:
       'Dominant 7th chords around the cycle of 4ths. Hit the 3rd of each chord on beat 1, then the 7th. The chords get shorter as you go.',
@@ -236,6 +310,15 @@ const lessons: Lesson[] = [
   // Stage 3: ii–V–I
   {
     id: 'j10',
+    steps: [
+      'Play only 3rds and 7ths, one per chord, as long notes.',
+      'At each change move to the nearest 3rd or 7th of the new chord, by a step or a common tone.',
+      'Then add rhythm, and later a few passing notes, but keep landing on the guide tones.',
+    ],
+    focus: [
+      'The guide-tone line: the 7th of one chord falls by a step to the 3rd of the next.',
+      'With no chords in the backing, your line has to spell the harmony.',
+    ],
     title: 'J10 Guide-tone lines',
     summary:
       'Play only 3rds and 7ths through a ii–V–I, moving to the nearest one at each change. No comping, so you hear them.',
@@ -256,6 +339,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j11',
+    steps: [
+      'Play shell voicings (root, 3rd and 7th) on the dealt strings.',
+      'Comp four even strokes to the bar, short and light, like a rhythm guitarist.',
+      'Move between chords with the least finger movement.',
+    ],
+    focus: [
+      "Steady time: you are the band's comping instrument now.",
+      'Short, crisp strokes, not ringing chords.',
+    ],
     title: 'J11 Shell comping, four to the bar',
     summary: 'Comp a ii–V–I with shell voicings (root, 3rd, 7th), four even strokes to the bar.',
     formats: [
@@ -273,6 +365,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j12',
+    steps: [
+      'Play the shown scale for each chord: Dorian on ii, Mixolydian on V, Ionian on I.',
+      'Land on the 3rd of each chord exactly when it arrives.',
+      'Stay in one position the whole time.',
+    ],
+    focus: [
+      'Hearing the one note that changes between the scales (the 7th degree of the key).',
+      'Landing on the change, not before or after it.',
+    ],
     title: 'J12 Chord scales over ii–V–I',
     summary:
       'Dorian on the ii, Mixolydian on the V, Ionian on the I. Land on the 3rd of each chord as it arrives.',
@@ -297,6 +398,17 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j13',
+    steps: [
+      'Play through the turnaround slowly at first: four chords, a bar each.',
+      "The VI chord is a dominant 7th (V7 of ii). Find its 3rd: it's a half step below the root of the ii chord.",
+      'Make that note the peak of each phrase, then resolve it up a half step into the ii.',
+      "When that's solid, improvise freely but keep the 3rd-to-root resolution in every pass.",
+    ],
+    focus: [
+      'The leading tone: the 3rd of VI7 is outside the key, and it pulls strongly up into ii.',
+      'Hearing the whole turnaround as one long pull back to I.',
+      'Swing feel at a medium tempo, with your 8ths lying back.',
+    ],
     title: 'J13 Turnarounds and secondary dominants',
     summary:
       'I–VI–ii–V and iii–VI–ii–V turnarounds, with VI as a dominant. Its 3rd leads into the ii.',
@@ -319,6 +431,12 @@ const lessons: Lesson[] = [
   // Stage 4: minor and approach notes
   {
     id: 'j14',
+    steps: [
+      'Play through the minor ii–V–i: m7♭5, then 7♭9, then minor 6.',
+      'Lean on the ♭9 of the V chord, and resolve it down to the 5th of the i.',
+      'Land on the 3rd of the i chord.',
+    ],
+    focus: ['The sound of minor-key harmony: darker and more tense than major.'],
     title: 'J14 Minor ii–V–i',
     summary:
       'A minor ii–V–i in every minor key. Use the ♭9 on the V, and land on the 3rd of the i.',
@@ -339,6 +457,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j15',
+    steps: [
+      'Pick the 3rd of each chord as your target.',
+      'Approach it from a half step below (or above, when the drill says so) on the beat before.',
+      'Then build longer lines that end with the approach and target.',
+    ],
+    focus: ['The chromatic approach note on the weak beat, the target on the strong beat.'],
     title: 'J15 Single chromatic approach',
     summary: 'Reach the 3rd of each chord from a half step below, then from a half step above.',
     formats: [
@@ -362,6 +486,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j16',
+    steps: [
+      'Target the 3rd, then the 7th, of each chord.',
+      'Enclose it: play the scale note above, then the note a half step below, then the target.',
+      'Then try two chromatic notes in from below.',
+    ],
+    focus: ['Enclosures that land the target exactly on the beat.'],
     title: 'J16 Double chromatic and enclosures',
     summary:
       'Surround the 3rd, then the 7th: the scale note above, then a half step below. Then try two chromatic notes in.',
@@ -380,6 +510,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j17',
+    steps: [
+      'Play the bebop scale descending from a chord tone, in 8ths.',
+      'Notice that chord tones fall on the beats when you start on a chord tone.',
+      'Use the dominant bebop scale on V and the major bebop scale on I.',
+    ],
+    focus: ['The added passing note that keeps chord tones on the downbeats.'],
     title: 'J17 Bebop scales',
     summary:
       'Dominant bebop on the V, major bebop on the I. Descending from a chord tone keeps chord tones on the beats.',
@@ -401,6 +537,12 @@ const lessons: Lesson[] = [
   // Stage 5: chords on the guitar
   {
     id: 'j18',
+    steps: [
+      'Play the chord as a drop-2 voicing on the dealt string set.',
+      'Find all four inversions, moving up the neck.',
+      'Name the top note of each inversion; the target says which one to find first.',
+    ],
+    focus: ["Knowing which chord tone is on top of each voicing: it's the melody note."],
     title: 'J18 Drop-2 inversions',
     summary:
       'All four drop-2 inversions of one chord on one string set. Name the top note of each.',
@@ -429,6 +571,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j19',
+    steps: [
+      'Play the ii–V–I with drop-2 voicings on one string set.',
+      'Move each voice to the nearest note of the next chord.',
+      'Listen to the top voice as a melody.',
+    ],
+    focus: ['Smooth voice leading: as little movement as possible.'],
     title: 'J19 Drop-2 voice-led ii–V–I',
     summary:
       'Drop-2 voicings through a ii–V–I, moving each voice as little as possible. Follow the top voice as a line.',
@@ -448,6 +596,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j20',
+    steps: [
+      'Comp the progression with drop-3 voicings.',
+      "Use the Charleston rhythm (beat 1 and the 'and' of 2), then reverse it, then push chords on the 'and' of 4.",
+      "The band doesn't comp, so the chords are all yours.",
+    ],
+    focus: ['Comping rhythms that leave room for a soloist.'],
     title: 'J20 Drop-3 and comping rhythms',
     summary:
       'Comp with drop-3 voicings: the Charleston, then the reverse Charleston, then pushes on the "and" of 4. The band leaves the comping to you.',
@@ -467,6 +621,15 @@ const lessons: Lesson[] = [
   // Stage 6: forms
   {
     id: 'j21',
+    steps: [
+      'Play through the jazz blues, chorus after chorus.',
+      'Follow the guide tones (3rds and 7ths) through the form.',
+      'In one chorus comp with shells, in the next solo.',
+    ],
+    focus: [
+      'Knowing where you are in the 12-bar form at every moment.',
+      'The extra chords (ii–Vs and the turnaround) that make it a jazz blues.',
+    ],
     title: 'J21 Jazz blues',
     summary:
       'Solo and comp through a jazz blues, chorus after chorus, following the guide tones through the form.',
@@ -485,6 +648,14 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j22',
+    steps: [
+      'Play Dorian over the A sections, then move everything up a half step for the bridge.',
+      'Bring out the 6th. In the comp pass, use quartal voicings (stacked 4ths).',
+    ],
+    focus: [
+      'Knowing the form: 8 bars, 8 bars, the bridge, 8 bars.',
+      'Feeling the half-step shift without stopping the line.',
+    ],
     title: 'J22 Modal form',
     summary:
       'A 32-bar AABA modal form whose bridge moves up a half step, then a straight-eighth modal vamp. Bring out the Dorian 6th.',
@@ -522,6 +693,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j23',
+    steps: [
+      'Learn the form first: play only the roots, then the 3rds.',
+      "Then improvise, landing on each chord's 3rd as it changes.",
+      'Notice where the key moves to the relative minor and back.',
+    ],
+    focus: ['Hearing a tune as a sequence of keys, not just chords.'],
     title: 'J23 First standard forms',
     summary:
       'A 32-bar form that moves between a major key and its relative minor, then a 16-bar bossa with a key change. Land on each 3rd.',
@@ -561,6 +738,11 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j24',
+    steps: [
+      'Play the same guide-tone lines in 3/4 or 6/4, then as a slow ballad.',
+      'Count the bars out loud at first in the odd meters.',
+    ],
+    focus: ["Keeping the form in a meter that isn't 4/4."],
     title: 'J24 Other feels',
     summary: 'The same guide-tone work in a jazz waltz, a 6/4 blues and a ballad.',
     formats: [
@@ -588,6 +770,15 @@ const lessons: Lesson[] = [
   // Stage 7: colour and advanced harmony
   {
     id: 'j25',
+    steps: [
+      'On the V chord, use the altered scale, half-whole diminished or whole tone, as shown.',
+      'Lean on the ♭9, ♯9 or ♭13 of the V.',
+      'Resolve to the 3rd of the I chord.',
+    ],
+    focus: [
+      'Tension on the V and release on the I.',
+      'Hearing the tritone substitute as the same function as the V.',
+    ],
     title: 'J25 Altered dominants and substitutions',
     summary:
       'The altered scale on V resolving to I, then the tritone substitute. Use the ♭9, ♯9 and ♭13 on the V.',
@@ -614,6 +805,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j26',
+    steps: [
+      "Learn the A section's I–vi–ii–V movement and the bridge's chain of dominants.",
+      'Hit the 3rd of each bridge chord as it arrives.',
+      'Work up the tempo once the form is in your ears.',
+    ],
+    focus: [
+      'Keeping up with fast-moving changes in the A sections.',
+      "The bridge's cycle of dominant 7ths.",
+    ],
     title: 'J26 Rhythm changes',
     summary:
       'A 32-bar AABA form: I–vi–ii–V movement in the A sections, and a bridge of dominants round the cycle. Hit the 3rd of each bridge chord.',
@@ -637,6 +837,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j27',
+    steps: [
+      "Play a minor pentatonic built a 5th above the chord's root.",
+      'Notice which chord tones and extensions it gives you (9, 11, 13).',
+      'Mix it with ordinary chord-tone lines.',
+    ],
+    focus: ["The colourful, 'outside-inside' sound of superimposed pentatonics."],
     title: 'J27 Pentatonic superimposition',
     summary: 'A minor pentatonic built a 5th above the chord root brings out its 9, 11 and 13.',
     formats: [
@@ -662,6 +868,14 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j28',
+    steps: [
+      'Play the cycle with a fixed top note where you can, moving the inner voices.',
+      'Then play the major-3rds cycle slowly: each new key is a major 3rd away.',
+    ],
+    focus: [
+      'Voice leading through distant keys.',
+      'Hearing the major-3rds cycle as three key centres.',
+    ],
     title: 'J28 Voice-leading cycles and Coltrane changes',
     summary:
       'Diatonic 7ths round the cycle of 4ths with a fixed top note, then a cycle of major 3rds in the Coltrane manner.',
