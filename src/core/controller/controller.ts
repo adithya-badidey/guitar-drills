@@ -360,9 +360,8 @@ export function createController(options: ControllerOptions): Controller {
   }
 
   /** Sends the current drill. Its duration is the time left; displays count down only while it's running. */
-  function sendDrill(at: Time): void {
+  function sendDrill(at: Time, running = transport === 'running'): void {
     const left = timer.length === null ? null : Math.max(0, timer.length - timer.elapsed);
-    const running = transport === 'running';
     publish({
       type: 'drill',
       at,
@@ -392,7 +391,11 @@ export function createController(options: ControllerOptions): Controller {
     if (!music && next.notBefore <= at) startPending(at);
   }
 
-  function startPending(at: Time): void {
+  /**
+   * Makes the waiting drill current from `at`. With `shownFrom` (the start of a
+   * count-in between drills), displays get it then, its timer held until `at`.
+   */
+  function startPending(at: Time, shownFrom?: Time): void {
     if (!pending) return;
     drill = pending.drill;
     view = pending.view;
@@ -419,6 +422,7 @@ export function createController(options: ControllerOptions): Controller {
     }
     pausedBar = 1;
     pausedProgBeat = 0;
+    if (shownFrom !== undefined && shownFrom < at) sendDrill(shownFrom, false);
     sendDrill(at);
   }
 
@@ -509,7 +513,7 @@ export function createController(options: ControllerOptions): Controller {
           // Between two drills, the band stops and the click counts in the next one.
           if (practice.countIn > 0 && practice.countInBetween && !music.fresh && !late) {
             const begin = countIn(at, pending!.drill);
-            startPending(begin);
+            startPending(begin, at);
             music.at = begin;
             music.fresh = true;
             continue;

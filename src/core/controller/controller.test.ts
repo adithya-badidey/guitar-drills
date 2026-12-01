@@ -315,6 +315,11 @@ describe('the transport (FR-6, Section 6.1)', () => {
     // no band beats during the count-in
     expect(on.beats.filter((b) => b.at >= on.counts[0]!.at - 1e-6)).toHaveLength(0);
     expect(on.second.duration).toBeCloseTo(60, 6);
+    // the displays get the new drill as the count-in starts, its timer held until bar 1
+    const shown = on.r.of('drill').find((d) => d.data.number === on.second.data.number)!;
+    expect(shown.at).toBeCloseTo(on.counts[0]!.at, 6);
+    expect(shown.data.running).toBe(false);
+    expect(shown.data.view).toEqual(on.second.data.view);
     const off = between(false);
     expect(off.counts).toHaveLength(0);
   });

@@ -89,7 +89,9 @@ export function drumSound({ engine, channel, events, settings }: SoundContext<Dr
 
   const offs = [
     events.ahead(['drill'], (e) => {
-      if (e.data.running && e.data.number > drillNumber && drillNumber > 0) crashOn = e.at;
+      // Only a running drill counts: one shown early, during a count-in, is sent again at bar 1.
+      if (!e.data.running) return;
+      if (e.data.number > drillNumber && drillNumber > 0) crashOn = e.at;
       drillNumber = e.data.number;
     }),
     events.ahead(['bar'], (e) => {
