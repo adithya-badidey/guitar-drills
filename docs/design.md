@@ -1630,10 +1630,10 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
 
 - **Proves:** every panel is arrangeable (FR-18, FR-19, FR-35). This comes last because of R-1.
 - **Tasks:**
-  - [ ] Show, hide and reorder panels, with keyboard controls.
-  - [ ] Compact, expanded and stage presentations, each with its own arrangement.
-  - [ ] User scale and themes.
-  - [ ] Drag and drop.
+  - [x] Show, hide and reorder panels, with keyboard controls.
+  - [x] Compact, expanded and stage presentations, each with its own arrangement.
+  - [x] User scale and themes.
+  - [x] Drag and drop.
 - **Done when:** all three presentations work and survive a reload, and dragging works in all three browsers.
 
 ### Later (Could)
