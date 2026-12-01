@@ -66,6 +66,25 @@ export const advancingGuitarist: CurriculumPlugIn = {
   lessons: [
     {
       id: 'ag-1.1',
+      links: [
+        { kind: 'listen', label: 'Mick Goodrick – In Pas(s)ing' },
+        { kind: 'listen', label: 'Miles Davis – So What' },
+        {
+          kind: 'watch',
+          label: 'Single-string modes, Goodrick style',
+          query: 'Mick Goodrick unitar single string scales guitar lesson',
+        },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         "Pick the dealt string and find the mode's root on it.",
         'Play the mode up the string to the 12th fret and back, one note per beat.',
@@ -91,6 +110,21 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.1a',
+      links: [
+        { kind: 'listen', label: 'Mick Goodrick – In Pas(s)ing' },
+        { kind: 'listen', label: 'Joe Satriani – Flying in a Blue Dream' },
+        { kind: 'watch', label: 'Modes on one string', query: 'guitar modes on one string lesson' },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         "Find the key's root on the dealt string.",
         'Play the mode up and down the string, naming each note.',
@@ -106,6 +140,24 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.2',
+      links: [
+        { kind: 'listen', label: 'Mick Goodrick – In Pas(s)ing' },
+        {
+          kind: 'watch',
+          label: 'Two-string scale fingerings',
+          query: 'two string scale fingerings guitar lesson Goodrick',
+        },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         "Find the mode's root on the lower of the two strings.",
         'Play the mode using only those two strings, moving up the neck in small groups of 3 or 4 notes.',
@@ -130,6 +182,24 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.2a',
+      links: [
+        { kind: 'listen', label: 'Mick Goodrick – In Pas(s)ing' },
+        {
+          kind: 'watch',
+          label: 'Scales along two strings in every key',
+          query: 'guitar scales on two adjacent strings all keys',
+        },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         "Find the key's root on either string.",
         'Play the mode up and down the pair of strings, then improvise on them.',
@@ -145,6 +215,24 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.3',
+      links: [
+        { kind: 'listen', label: 'Mick Goodrick – In Pas(s)ing' },
+        {
+          kind: 'watch',
+          label: 'Two-voice counterpoint on guitar',
+          query: 'guitar two voice counterpoint two strings lesson',
+        },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         "Choose one string as the 'held' voice: play a note there and keep returning to it.",
         'Move through the scale on the other string while the held note repeats.',
@@ -170,6 +258,24 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.4',
+      links: [
+        { kind: 'listen', label: 'Joe Pass – Virtuoso' },
+        {
+          kind: 'watch',
+          label: 'Major scale modes in the open position',
+          query: 'open position major scale modes guitar lesson',
+        },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         'Play the mode across all six strings in the open position (frets 0 to 4).',
         'Use open strings wherever the scale contains them.',
@@ -195,6 +301,24 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.5',
+      links: [
+        { kind: 'listen', label: 'Joe Pass – Virtuoso' },
+        {
+          kind: 'watch',
+          label: 'Position playing: the five positions',
+          query: 'guitar position playing five positions major scale lesson',
+        },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         'Stay inside the dealt 5-fret window on all six strings.',
         'Play the mode from the lowest note in the window to the highest and back.',
@@ -210,6 +334,24 @@ export const advancingGuitarist: CurriculumPlugIn = {
     },
     {
       id: 'ag-1.6',
+      links: [
+        { kind: 'listen', label: 'Mick Goodrick – In Pas(s)ing' },
+        {
+          kind: 'watch',
+          label: 'Connecting the whole fretboard',
+          query: 'Advancing Guitarist Goodrick combination playing lesson',
+        },
+        {
+          kind: 'read',
+          label: 'The Advancing Guitarist (Hal Leonard)',
+          url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+        },
+        {
+          kind: 'read',
+          label: 'How to work through The Advancing Guitarist',
+          url: 'https://learn.jazzguitarlessons.net/blog/the-advancing-guitarist',
+        },
+      ],
       steps: [
         'Start in the dealt format: one string, two strings or one position.',
         'After a minute, start moving between formats: run up a string into a position, or out of a position onto two strings.',

@@ -7,6 +7,17 @@ export interface DrillFormat {
   readonly pools: Readonly<Partial<Record<PartPath, Pool>>>;
 }
 
+/**
+ * A pointer to music or teaching outside the app. Recordings and video lessons
+ * are searches, so they never go stale; reading links are sources we cite.
+ */
+export type LessonLink =
+  /** a recording to listen to, e.g. "Miles Davis – So What" */
+  | { readonly kind: 'listen'; readonly label: string }
+  /** video lessons on the topic, found by a search */
+  | { readonly kind: 'watch'; readonly label: string; readonly query: string }
+  | { readonly kind: 'read'; readonly label: string; readonly url: string };
+
 export interface Lesson {
   readonly id: string;
   readonly title: string;
@@ -16,6 +27,8 @@ export interface Lesson {
   readonly steps?: readonly string[];
   /** what to pay attention to while you play */
   readonly focus?: readonly string[];
+  /** where to hear it and learn more */
+  readonly links?: readonly LessonLink[];
   /** one or more formats; with several, one is picked per drill (a rotation) */
   readonly formats: readonly DrillFormat[];
 }

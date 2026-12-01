@@ -46,6 +46,20 @@ const lessons: Lesson[] = [
   // Stage 1: time, the blues and modal vamps
   {
     id: 'j1',
+    links: [
+      { kind: 'listen', label: "Count Basie – One O'Clock Jump" },
+      { kind: 'listen', label: 'Miles Davis – Freddie Freeloader' },
+      {
+        kind: 'watch',
+        label: 'Call and response for jazz improvisation',
+        query: 'call and response jazz improvisation guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Berklee: Basic Improvisation',
+        url: 'https://online.berklee.edu/courses/basic-improvisation',
+      },
+    ],
     steps: [
       'Listen to two bars of the band, then answer with a two-bar phrase.',
       'Use only the two or three notes shown as targets at first.',
@@ -75,6 +89,20 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j2',
+    links: [
+      { kind: 'listen', label: 'Kenny Burrell – Chitlins con Carne' },
+      { kind: 'listen', label: 'Miles Davis – Freddie Freeloader' },
+      {
+        kind: 'watch',
+        label: 'Blues scale and major pentatonic over a blues',
+        query: 'blues scale major pentatonic 12 bar blues guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Jamey Aebersold Vol. 1: How to Play Jazz',
+        url: 'https://www.jazzbooks.com/jazz/product/V01DS',
+      },
+    ],
     steps: [
       'Play the blues scale in the dealt position, up and down, to warm up.',
       'Improvise over the 12 bars, landing on the root as each chord arrives.',
@@ -102,6 +130,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j3',
+    links: [
+      { kind: 'listen', label: 'John Coltrane – Mr. P.C.' },
+      { kind: 'listen', label: 'John Coltrane – Equinox' },
+      {
+        kind: 'watch',
+        label: 'Soloing over a minor blues',
+        query: 'minor blues guitar solo minor pentatonic lesson',
+      },
+    ],
     steps: [
       'Play minor pentatonic in the dealt position.',
       'Improvise over the minor blues, landing on the root or ♭3 at each chord change.',
@@ -125,6 +162,20 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j4',
+    links: [
+      { kind: 'listen', label: 'Miles Davis – So What' },
+      { kind: 'listen', label: 'John Coltrane – Impressions' },
+      {
+        kind: 'watch',
+        label: 'Dorian mode jazz improvisation',
+        query: 'dorian mode jazz guitar improvisation lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Jamey Aebersold Vol. 1: How to Play Jazz',
+        url: 'https://www.jazzbooks.com/jazz/product/V01DS',
+      },
+    ],
     steps: [
       'Play the Dorian scale over the m7 vamp.',
       'Make phrases that lean on the 3rd and the 6th; those two notes make it Dorian.',
@@ -158,6 +209,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j5',
+    links: [
+      { kind: 'listen', label: 'Sonny Rollins – St. Thomas' },
+      { kind: 'listen', label: 'Thelonious Monk – Straight, No Chaser' },
+      {
+        kind: 'watch',
+        label: 'Motivic development in jazz',
+        query: 'motif development jazz improvisation lesson',
+      },
+    ],
     steps: [
       'Make up a four-note motif.',
       'Repeat it, changing only the rhythm: start it on a different beat, stretch it, shorten it.',
@@ -192,6 +252,19 @@ const lessons: Lesson[] = [
   // Stage 2: the neck and arpeggios
   {
     id: 'j6',
+    links: [
+      { kind: 'listen', label: 'Joe Pass – Virtuoso' },
+      {
+        kind: 'watch',
+        label: 'Major scale in five positions',
+        query: 'major scale five positions guitar CAGED lesson',
+      },
+      {
+        kind: 'read',
+        label: 'A Modern Method for Guitar (Leavitt)',
+        url: 'https://www.halleonard.com/product/50449420/a-modern-method-for-guitar-volume-3',
+      },
+    ],
     steps: [
       'Play the major scale in the dealt position from its lowest note to its highest.',
       "Call out a degree ('the 6th') and find it instantly in that position.",
@@ -215,6 +288,14 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j7',
+    links: [
+      { kind: 'listen', label: 'Wes Montgomery – Four on Six' },
+      {
+        kind: 'watch',
+        label: 'Diatonic 7th arpeggios on guitar',
+        query: 'diatonic 7th arpeggios jazz guitar lesson',
+      },
+    ],
     steps: [
       'For each chord, play its arpeggio (1-3-5-7) up and back down in the position.',
       'Start each new arpeggio on a different chord tone: the 3rd, then the 5th, then the 7th.',
@@ -245,6 +326,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j8',
+    links: [
+      { kind: 'listen', label: 'Mick Goodrick – In Pas(s)ing' },
+      {
+        kind: 'watch',
+        label: 'Single-string maps of the major scale',
+        query: 'Goodrick single string major scale arpeggios guitar',
+      },
+      {
+        kind: 'read',
+        label: 'The Advancing Guitarist (Hal Leonard)',
+        url: 'https://www.halleonard.com/product/603009/the-advancing-guitarist',
+      },
+    ],
     steps: [
       'Play the major scale along the dealt string (or pair of strings), all the way up the neck.',
       'Then play the 7th arpeggios of the key the same way.',
@@ -281,6 +375,14 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j9',
+    links: [
+      { kind: 'listen', label: 'Charlie Parker – Confirmation' },
+      {
+        kind: 'watch',
+        label: 'Targeting the 3rd and 7th of dominant chords',
+        query: 'dominant 7 chord tones 3rd 7th jazz guitar exercise',
+      },
+    ],
     steps: [
       'Find the 3rd of the dominant chord in your position before the bar starts.',
       "Land on it on beat 1, then improvise to the next chord's 3rd.",
@@ -310,6 +412,19 @@ const lessons: Lesson[] = [
   // Stage 3: ii–V–I
   {
     id: 'j10',
+    links: [
+      { kind: 'listen', label: 'Jim Hall & Ron Carter – Alone Together' },
+      {
+        kind: 'watch',
+        label: 'Guide-tone lines',
+        query: 'guide tone lines ii V I jazz guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Learn Jazz Standards: guide tones',
+        url: 'https://www.learnjazzstandards.com/blog/learning-jazz/jazz-theory/use-guide-tones-navigate-chord-changes/',
+      },
+    ],
     steps: [
       'Play only 3rds and 7ths, one per chord, as long notes.',
       'At each change move to the nearest 3rd or 7th of the new chord, by a step or a common tone.',
@@ -339,6 +454,24 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j11',
+    links: [
+      { kind: 'listen', label: 'Count Basie – Shiny Stockings' },
+      {
+        kind: 'watch',
+        label: 'Freddie Green style shell comping',
+        query: 'Freddie Green four to the bar shell voicings lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Shell voicings for jazz guitar',
+        url: 'https://www.jazzguitarlessons.net/blog/shell-voicings-jazz-guitar',
+      },
+      {
+        kind: 'read',
+        label: 'Freddie Green technique',
+        url: 'https://www.freddiegreen.org/technique/berens.html',
+      },
+    ],
     steps: [
       'Play shell voicings (root, 3rd and 7th) on the dealt strings.',
       'Comp four even strokes to the bar, short and light, like a rhythm guitarist.',
@@ -365,6 +498,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j12',
+    links: [
+      { kind: 'listen', label: 'Joe Pass – Satin Doll' },
+      {
+        kind: 'watch',
+        label: 'Chord scales over ii–V–I',
+        query: 'chord scale ii V I dorian mixolydian jazz guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Jamey Aebersold Vol. 3: The ii–V7–I Progression',
+        url: 'https://www.jwpepper.com/jamey-aebersold-jazz-volume-3-the-ii-v7-i-progressio-2240034-1104824/p',
+      },
+    ],
     steps: [
       'Play the shown scale for each chord: Dorian on ii, Mixolydian on V, Ionian on I.',
       'Land on the 3rd of each chord exactly when it arrives.',
@@ -398,6 +544,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j13',
+    links: [
+      { kind: 'listen', label: 'Charlie Parker – Blues for Alice' },
+      { kind: 'listen', label: 'Sonny Rollins – Doxy' },
+      {
+        kind: 'watch',
+        label: 'Turnarounds and secondary dominants',
+        query: 'jazz turnaround I VI ii V secondary dominant guitar lesson',
+      },
+    ],
     steps: [
       'Play through the turnaround slowly at first: four chords, a bar each.',
       "The VI chord is a dominant 7th (V7 of ii). Find its 3rd: it's a half step below the root of the ii chord.",
@@ -431,6 +586,11 @@ const lessons: Lesson[] = [
   // Stage 4: minor and approach notes
   {
     id: 'j14',
+    links: [
+      { kind: 'listen', label: 'Joe Henderson – Blue Bossa' },
+      { kind: 'listen', label: 'Cannonball Adderley – Autumn Leaves' },
+      { kind: 'watch', label: 'Minor ii–V–i', query: 'minor ii V i jazz guitar lesson' },
+    ],
     steps: [
       'Play through the minor ii–V–i: m7♭5, then 7♭9, then minor 6.',
       'Lean on the ♭9 of the V chord, and resolve it down to the 5th of the i.',
@@ -457,6 +617,14 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j15',
+    links: [
+      { kind: 'listen', label: 'Pat Martino – Sunny' },
+      {
+        kind: 'watch',
+        label: 'Chromatic approach notes',
+        query: 'chromatic approach notes jazz guitar lesson',
+      },
+    ],
     steps: [
       'Pick the 3rd of each chord as your target.',
       'Approach it from a half step below (or above, when the drill says so) on the beat before.',
@@ -486,6 +654,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j16',
+    links: [
+      { kind: 'listen', label: 'Charlie Parker – Donna Lee' },
+      { kind: 'watch', label: 'Enclosures in jazz lines', query: 'jazz enclosures lesson guitar' },
+      {
+        kind: 'read',
+        label: 'PianoGroove: enclosures and chord tones',
+        url: 'https://www.pianogroove.com/improvisation-courses/autumn-leaves-enclosures-chord-tones/',
+      },
+    ],
     steps: [
       'Target the 3rd, then the 7th, of each chord.',
       'Enclose it: play the scale note above, then the note a half step below, then the target.',
@@ -510,6 +687,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j17',
+    links: [
+      { kind: 'listen', label: 'Charlie Parker – Ornithology' },
+      { kind: 'watch', label: 'Bebop scales', query: 'bebop scale jazz guitar lesson' },
+      {
+        kind: 'read',
+        label: 'Barry Harris: extra half steps (PDF)',
+        url: 'https://www.jazzeducationabroad.org/wp-content/uploads/2020/11/Improvisation-Barry-Harris-Extra-Half-Steps-1.pdf',
+      },
+    ],
     steps: [
       'Play the bebop scale descending from a chord tone, in 8ths.',
       'Notice that chord tones fall on the beats when you start on a chord tone.',
@@ -537,6 +723,24 @@ const lessons: Lesson[] = [
   // Stage 5: chords on the guitar
   {
     id: 'j18',
+    links: [
+      { kind: 'listen', label: 'Johnny Smith – Moonlight in Vermont' },
+      {
+        kind: 'watch',
+        label: 'Drop-2 inversions',
+        query: 'drop 2 chords inversions jazz guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Drop-2 chords (jazzguitar.be)',
+        url: 'https://www.jazzguitar.be/blog/drop-2-chords/',
+      },
+      {
+        kind: 'read',
+        label: 'Premier Guitar: drop-2 lesson',
+        url: 'https://www.premierguitar.com/lessons/jazz/jazz-drop-2-chord-lesson',
+      },
+    ],
     steps: [
       'Play the chord as a drop-2 voicing on the dealt string set.',
       'Find all four inversions, moving up the neck.',
@@ -571,6 +775,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j19',
+    links: [
+      { kind: 'listen', label: 'Johnny Smith – Moonlight in Vermont' },
+      {
+        kind: 'watch',
+        label: 'Voice leading ii–V–I with drop-2',
+        query: 'drop 2 voice leading ii V I jazz guitar',
+      },
+      {
+        kind: 'read',
+        label: 'Drop-2 chords (jazzguitar.be)',
+        url: 'https://www.jazzguitar.be/blog/drop-2-chords/',
+      },
+    ],
     steps: [
       'Play the ii–V–I with drop-2 voicings on one string set.',
       'Move each voice to the nearest note of the next chord.',
@@ -596,6 +813,24 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j20',
+    links: [
+      { kind: 'listen', label: 'Oscar Peterson Trio – At the Stratford Shakespearean Festival' },
+      {
+        kind: 'watch',
+        label: 'Charleston comping rhythm',
+        query: 'Charleston rhythm jazz guitar comping drop 3 lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Guitar Player: jazz comping',
+        url: 'https://www.guitarplayer.com/lessons/learn-jazz-compings-techniques-chord-voicings-and-rhythms',
+      },
+      {
+        kind: 'read',
+        label: 'Learn Jazz Standards: what is comping',
+        url: 'https://www.learnjazzstandards.com/blog/what-is-jazz-comping/',
+      },
+    ],
     steps: [
       'Comp the progression with drop-3 voicings.',
       "Use the Charleston rhythm (beat 1 and the 'and' of 2), then reverse it, then push chords on the 'and' of 4.",
@@ -621,6 +856,15 @@ const lessons: Lesson[] = [
   // Stage 6: forms
   {
     id: 'j21',
+    links: [
+      { kind: 'listen', label: 'Wes Montgomery – D-Natural Blues' },
+      { kind: 'listen', label: "Charlie Parker – Billie's Bounce" },
+      {
+        kind: 'watch',
+        label: 'Jazz blues changes',
+        query: 'jazz blues changes guitar lesson guide tones',
+      },
+    ],
     steps: [
       'Play through the jazz blues, chorus after chorus.',
       'Follow the guide tones (3rds and 7ths) through the form.',
@@ -648,6 +892,20 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j22',
+    links: [
+      { kind: 'listen', label: 'Miles Davis – So What' },
+      { kind: 'listen', label: 'Herbie Hancock – Maiden Voyage' },
+      {
+        kind: 'watch',
+        label: 'Quartal voicings and modal jazz',
+        query: 'quartal voicings modal jazz guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Aebersold Vol. 54: Maiden Voyage',
+        url: 'https://www.sheetmusicplus.com/en/product/volume-54-maiden-voyage-5140808.html',
+      },
+    ],
     steps: [
       'Play Dorian over the A sections, then move everything up a half step for the bridge.',
       'Bring out the 6th. In the comp pass, use quartal voicings (stacked 4ths).',
@@ -693,6 +951,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j23',
+    links: [
+      { kind: 'listen', label: 'Cannonball Adderley – Autumn Leaves' },
+      { kind: 'listen', label: 'Joe Henderson – Blue Bossa' },
+      {
+        kind: 'watch',
+        label: 'Learning your first jazz standards',
+        query: 'how to learn jazz standards guitar first tunes',
+      },
+    ],
     steps: [
       'Learn the form first: play only the roots, then the 3rds.',
       "Then improvise, landing on each chord's 3rd as it changes.",
@@ -738,6 +1005,12 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j24',
+    links: [
+      { kind: 'listen', label: 'Bill Evans – Waltz for Debby' },
+      { kind: 'listen', label: 'Wayne Shorter – Footprints' },
+      { kind: 'listen', label: 'John Coltrane & Johnny Hartman – My One and Only Love' },
+      { kind: 'watch', label: 'Jazz waltz comping', query: 'jazz waltz guitar comping lesson' },
+    ],
     steps: [
       'Play the same guide-tone lines in 3/4 or 6/4, then as a slow ballad.',
       'Count the bars out loud at first in the odd meters.',
@@ -770,6 +1043,14 @@ const lessons: Lesson[] = [
   // Stage 7: colour and advanced harmony
   {
     id: 'j25',
+    links: [
+      { kind: 'listen', label: 'Wayne Shorter – Speak No Evil' },
+      {
+        kind: 'watch',
+        label: 'Altered scale over dominant chords',
+        query: 'altered scale jazz guitar lesson tritone substitution',
+      },
+    ],
     steps: [
       'On the V chord, use the altered scale, half-whole diminished or whole tone, as shown.',
       'Lean on the ♭9, ♯9 or ♭13 of the V.',
@@ -805,6 +1086,15 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j26',
+    links: [
+      { kind: 'listen', label: 'Sonny Rollins – Oleo' },
+      { kind: 'listen', label: 'Charlie Parker – Anthropology' },
+      {
+        kind: 'watch',
+        label: 'Rhythm changes for guitar',
+        query: 'rhythm changes jazz guitar lesson',
+      },
+    ],
     steps: [
       "Learn the A section's I–vi–ii–V movement and the bridge's chain of dominants.",
       'Hit the 3rd of each bridge chord as it arrives.',
@@ -837,6 +1127,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j27',
+    links: [
+      { kind: 'listen', label: 'McCoy Tyner – Passion Dance' },
+      {
+        kind: 'watch',
+        label: 'Pentatonic superimposition',
+        query: 'pentatonic superimposition jazz guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Bergonzi: Inside Improvisation series',
+        url: 'https://www.schott-music.com/en/series/inside-improvisation-series',
+      },
+    ],
     steps: [
       "Play a minor pentatonic built a 5th above the chord's root.",
       'Notice which chord tones and extensions it gives you (9, 11, 13).',
@@ -868,6 +1171,20 @@ const lessons: Lesson[] = [
   },
   {
     id: 'j28',
+    links: [
+      { kind: 'listen', label: 'John Coltrane – Giant Steps' },
+      { kind: 'listen', label: 'John Coltrane – Countdown' },
+      {
+        kind: 'watch',
+        label: 'Coltrane changes explained',
+        query: 'Coltrane changes giant steps explained guitar',
+      },
+      {
+        kind: 'read',
+        label: 'Ted Greene: the V-System',
+        url: 'https://tedgreene.com/teaching/v_system.asp',
+      },
+    ],
     steps: [
       'Play the cycle with a fixed top note where you can, moving the inner voices.',
       'Then play the major-3rds cycle slowly: each new key is a major 3rd away.',
