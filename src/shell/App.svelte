@@ -2,8 +2,23 @@
   import { onDestroy } from 'svelte';
   import { createController } from '../core/controller';
   import { createAudioEngine, startTicker } from '../platform';
-  import { controls, curricula, hiddenByDefault, instruments, modules } from './registry';
+  import { localRecordStore } from '../platform/storage';
+  import {
+    controls,
+    curricula,
+    hiddenByDefault,
+    instruments,
+    modules,
+    widePanels,
+  } from './registry';
+  import { migrate, pluginSettings, RECORD_VERSION, type SavedState } from './persist';
   import PanelFrame from './PanelFrame.svelte';
+
+  const version = __APP_VERSION__;
+  const store = localRecordStore<SavedState>('guitar-drills');
+  const loaded = store.load();
+  const saved = migrate(loaded.record);
+  let storageNotice = $state<string | null>(loaded.error);
 
   const engine = createAudioEngine();
   const controller = createController({
@@ -11,20 +26,67 @@
     rng: Math.random,
     curricula,
     instruments,
+    saved: saved.controller ?? undefined,
     latency: () => engine.latency,
     onError: (error, event) => console.error(`A module failed on a ${event.type} event`, error),
   });
 
-  // Each plug-in's settings, owned by the shell (saved in M2).
+  const plugins = [...controls, ...modules];
+  // Each plug-in's settings, migrated by the plug-in itself (Section 7.3).
   const settings = $state<Record<string, Record<string, unknown>>>(
     Object.fromEntries(
-      [...controls, ...modules].map((p) => [p.id, { ...(p.settings?.defaults ?? {}) }]),
+      plugins.map((p) => [
+        p.id,
+        pluginSettings(p.settings, saved.plugins[p.id]) as Record<string, unknown>,
+      ]),
     ),
   );
+  const placements = saved.layout.panels.expanded ?? [];
   const shown = $state<Record<string, boolean>>(
-    Object.fromEntries(modules.map((m) => [m.id, !hiddenByDefault.has(m.id)])),
+    Object.fromEntries(
+      plugins.map((p) => [
+        p.id,
+        placements.find((x) => x.id === p.id)?.shown ?? !hiddenByDefault.has(p.id),
+      ]),
+    ),
   );
   const setter = (id: string) => (change: object) => Object.assign(settings[id]!, change);
+
+  // Saved about half a second after the last change, and when the page is hidden (Section 7.3).
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  function save() {
+    clearTimeout(saveTimer);
+    const record: SavedState = {
+      version: RECORD_VERSION,
+      savedBy: version,
+      controller: controller.saved(),
+      plugins: Object.fromEntries(
+        plugins.map((p) => [
+          p.id,
+          { version: p.settings?.version ?? 1, settings: $state.snapshot(settings[p.id]) },
+        ]),
+      ),
+      layout: {
+        presentation: 'expanded',
+        panels: { expanded: plugins.map((p) => ({ id: p.id, shown: shown[p.id] ?? true })) },
+      },
+      display: saved.display,
+    };
+    storageNotice = store.save(record) ?? storageNotice;
+  }
+  const saveSoon = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 500);
+  };
+  const unsubscribe = controller.state.subscribe(saveSoon);
+  $effect(() => {
+    JSON.stringify(settings);
+    JSON.stringify(shown);
+    saveSoon();
+  });
+  const onHide = () => document.visibilityState === 'hidden' && save();
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', save);
 
   // Sound parts keep playing when their panel is hidden (Q-50).
   const sounds = modules
@@ -60,15 +122,17 @@
   });
 
   onDestroy(() => {
+    save();
+    unsubscribe();
     ticker.stop();
     cancelAnimationFrame(frame);
     sounds.forEach((s) => s.part.dispose());
     controller.dispose();
     window.removeEventListener('pointerdown', unlock, true);
     window.removeEventListener('keydown', unlock, true);
+    window.removeEventListener('pagehide', save);
+    document.removeEventListener('visibilitychange', onHide);
   });
-
-  const version = __APP_VERSION__;
 </script>
 
 <div class="app">
@@ -81,17 +145,25 @@
       Your browser didn't allow sound to start. Tap Start again to try once more.
     </p>
   {/if}
+  {#if storageNotice}
+    <p class="notice" role="status">
+      {storageNotice} <button onclick={() => (storageNotice = null)}>OK</button>
+    </p>
+  {/if}
 
   <main class="layout">
     <div class="controls">
       {#each controls as c (c.id)}
-        <PanelFrame title={c.title}>
-          <c.panel
-            source={controller}
-            settings={settings[c.id] as never}
-            setSettings={setter(c.id)}
-          />
-        </PanelFrame>
+        {#if shown[c.id]}
+          {@const Panel = c.panel}
+          <PanelFrame title={c.title}>
+            <Panel
+              source={controller}
+              settings={settings[c.id] as never}
+              setSettings={setter(c.id)}
+            />
+          </PanelFrame>
+        {/if}
       {/each}
     </div>
     <div class="modules">
@@ -105,14 +177,16 @@
               setSettings={setter(m.id)}
             />
           </PanelFrame>
+        {:else if !m.panel && m.sound && shown[m.id]}
+          <PanelFrame title={m.title} channel={channelOf(m.id)}>
+            <p class="muted">Sound only.</p>
+          </PanelFrame>
         {/if}
       {/each}
       <details class="more">
         <summary>Panels</summary>
-        {#each modules as m (m.id)}
-          {#if m.panel}
-            <label><input type="checkbox" bind:checked={shown[m.id]} /> {m.title}</label>
-          {/if}
+        {#each plugins as p (p.id)}
+          <label><input type="checkbox" bind:checked={shown[p.id]} /> {p.title}</label>
         {/each}
       </details>
     </div>
@@ -121,7 +195,7 @@
 
 <style>
   .app {
-    max-width: 72rem;
+    max-width: 80rem;
     margin: 0 auto;
     padding: 1rem;
   }
@@ -135,13 +209,15 @@
     margin: 0;
     font-size: 1.3rem;
   }
-  .version {
+  .version,
+  .muted {
     color: var(--muted);
     font-size: 0.8rem;
+    margin: 0;
   }
   .layout {
     display: grid;
-    grid-template-columns: minmax(16rem, 22rem) 1fr;
+    grid-template-columns: minmax(18rem, 24rem) 1fr;
     gap: 1rem;
     align-items: start;
   }
@@ -160,6 +236,7 @@
   }
   .more label {
     margin-right: 1rem;
+    white-space: nowrap;
   }
   .notice {
     color: var(--accent);

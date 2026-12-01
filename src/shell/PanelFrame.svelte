@@ -17,7 +17,7 @@
   });
 </script>
 
-<section class="panel" aria-label={title}>
+<section class="panel" class:wide aria-label={title}>
   <header>
     <h2>{title}</h2>
     {#if channel}
@@ -61,6 +61,9 @@
     border-radius: 0.75rem;
     padding: 0.75rem 1rem 1rem;
     min-width: 0;
+  }
+  .wide {
+    grid-column: 1 / -1;
   }
   header {
     display: flex;

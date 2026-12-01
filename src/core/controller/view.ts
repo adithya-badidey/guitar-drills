@@ -2,6 +2,8 @@ import type { DrillView } from '../events';
 import type { Drill, HarmonyWhat } from '../model';
 import type { PartDefinition } from '../plugin';
 import {
+  customScale,
+  degree,
   modeTonic,
   note,
   noteName,
@@ -31,6 +33,10 @@ export function harmonyOf(values: Readonly<Record<string, unknown>>): Harmony {
     case 'mode': {
       const { tonic, type } = modeTonic(note(what.parentKey), what.parent, what.mode);
       return { tonic, scale: type };
+    }
+    case 'custom': {
+      const type = customScale('custom', what.degrees.map(degree));
+      return { tonic: spellTonic(keyPc, scaleType('ionian')), scale: type };
     }
     case 'chord':
     case 'progression':

@@ -64,6 +64,12 @@ export interface PartDefinition<T = unknown> {
   readonly path: PartPath;
   readonly label: string;
   readonly defaultPool: Pool<T>;
+  /** every option a pool can be widened to; absent for numeric ranges */
+  readonly options?: readonly T[];
+  /** the widest range, for numeric parts */
+  readonly range?: { readonly min: number; readonly max: number; readonly step?: number };
+  /** values that may be set by hand although they're not in the pool, such as an edited scale */
+  accepts?(value: T): boolean;
   describe(value: T): string;
 }
 

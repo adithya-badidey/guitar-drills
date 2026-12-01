@@ -61,6 +61,9 @@ export interface PartState {
   /** true when the harmony fixes this part's value (the key of a mode) */
   readonly implied: boolean;
   describe(value: unknown): string;
+  /** every option the pool can be widened to */
+  readonly options: readonly unknown[];
+  readonly range: { readonly min: number; readonly max: number; readonly step?: number } | null;
 }
 
 export interface Waiting {
@@ -133,6 +136,8 @@ export interface Controller {
   tick(): void;
   dispose(): void;
 }
+
+const poolOptions = (pool: Pool): readonly unknown[] => (isRange(pool.options) ? [] : pool.options);
 
 export const DEFAULT_PRACTICE: PracticeSettings = {
   drillLength: 120,
@@ -288,6 +293,15 @@ export function createController(options: ControllerOptions): Controller {
           def.path === 'harmony.key' &&
           impliedKey(drill?.values['harmony.what'] as HarmonyWhat) !== undefined,
         describe: (v) => def.describe(v),
+        options: [
+          ...new Map(
+            [...(def.options ?? []), ...poolOptions(lessonPool(def.path, format))].map((o) => [
+              JSON.stringify(o),
+              o,
+            ]),
+          ).values(),
+        ],
+        range: def.range ?? null,
       };
     }
     return {
@@ -479,7 +493,7 @@ export function createController(options: ControllerOptions): Controller {
       const def = byPath.get(path);
       if (!def) return refuse(`Unknown part: ${path}`);
       const base = pending?.drill ?? drill;
-      if (!inPool(effectivePool(path, base.format), value))
+      if (!inPool(effectivePool(path, base.format), value) && !def.accepts?.(value))
         return refuse(`${def.label}: ${def.describe(value)} isn't in its pool`);
       notice = null;
       pins.set(path, true);

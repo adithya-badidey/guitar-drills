@@ -146,3 +146,85 @@ export function modeTonic(
 }
 
 export { note };
+
+/** The usual degree name for each semitone above the root, for notes added to a scale. */
+export const CHROMATIC_DEGREES = [
+  '1',
+  'b2',
+  '2',
+  'b3',
+  '3',
+  '4',
+  '#4',
+  '5',
+  'b6',
+  '6',
+  'b7',
+  '7',
+] as const;
+
+export interface ScaleName {
+  /** e.g. "Dorian", "Dorian ♯4", or "Custom scale" */
+  readonly name: string;
+  readonly exact: ScaleType | null;
+}
+
+/**
+ * Names a possibly edited scale (FR-32): its exact name, or its nearest named
+ * scale plus its alterations, or "Custom scale" (design Section 3.2).
+ */
+export function nameScale(degrees: readonly Degree[]): ScaleName {
+  const set = new Set(degrees.map(degreeSemitones));
+  const same = (t: ScaleType) =>
+    t.degrees.length === set.size && t.degrees.every((d) => set.has(degreeSemitones(d)));
+  const exact = SCALES.find(same) ?? null;
+  if (exact) return { name: exact.name, exact };
+  let best: { type: ScaleType; added: number[]; removed: number[] } | null = null;
+  for (const type of SCALES) {
+    if (type.family === 'symmetric') continue;
+    const theirs = new Set(type.degrees.map(degreeSemitones));
+    const added = [...set].filter((s) => !theirs.has(s));
+    const removed = [...theirs].filter((s) => !set.has(s));
+    if (!best || added.length + removed.length < best.added.length + best.removed.length)
+      best = { type, added, removed };
+  }
+  if (!best || best.added.length + best.removed.length > 2)
+    return { name: 'Custom scale', exact: null };
+  // An altered note (one removed, one added a semitone away) reads as ♯ or ♭ of that degree.
+  const parts: string[] = [];
+  const removed = [...best.removed];
+  for (const a of best.added.sort((x, y) => x - y)) {
+    const r = removed.findIndex((x) => Math.abs(x - a) === 1);
+    if (r >= 0) {
+      const base = best.type.degrees.find((d) => degreeSemitones(d) === removed[r])!;
+      parts.push((a > removed[r]! ? '♯' : '♭') + base.number);
+      removed.splice(r, 1);
+    } else parts.push(`add ${degreeName(degree(CHROMATIC_DEGREES[a]!))}`);
+  }
+  for (const r of removed)
+    parts.push(`no ${degreeName(best.type.degrees.find((d) => degreeSemitones(d) === r)!)}`);
+  return { name: `${best.type.name} ${parts.join(' ')}`, exact: null };
+}
+
+/** Which mode of which parent scale a scale is, e.g. D Dorian is mode 2 of C major. */
+export function parentOf(
+  root: Note,
+  type: ScaleType,
+): { parent: string; mode: number; parentKey: Note } | null {
+  for (const [parent, modes] of Object.entries(PARENTS)) {
+    const mode = modes.findIndex((m) => m.id === type.id) + 1;
+    if (mode === 0) continue;
+    const step = modes[0]!.degrees[mode - 1]!;
+    const back = degreeInterval(step);
+    const parentKey = transpose(root, { steps: -back.steps, semitones: -back.semitones });
+    return { parent, mode, parentKey };
+  }
+  return null;
+}
+
+export const customScale = (id: string, degrees: readonly Degree[]): ScaleType => ({
+  id,
+  name: nameScale(degrees).name,
+  family: 'custom',
+  degrees,
+});
