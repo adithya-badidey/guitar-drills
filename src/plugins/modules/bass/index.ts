@@ -30,7 +30,7 @@ export function bassSound({ engine, channel, events }: SoundContext<Record<strin
       rootPc = e.data.view.keyPc;
       const third = e.data.view.notes.find((n) => n.degree.endsWith('3'));
       thirdSemis = third?.degree === '♭3' ? 3 : 4;
-      playing = e.data.view.backing !== 'none';
+      playing = ['chords', 'chords and drone', 'bass and drums'].includes(e.data.view.backing);
     }),
     events.ahead(['chord'], (e) => {
       rootPc = e.data.chord.rootPc;

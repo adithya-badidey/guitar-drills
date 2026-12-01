@@ -1621,9 +1621,9 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
 
 - **Proves:** the model holds for a second and third curriculum (Section 3.6).
 - **Tasks:**
-  - [ ] Chord functions, keys that change partway, chords with their own scales, target notes, approaches, voicings and texture.
-  - [ ] Tunes with forms, and drill length in choruses.
-  - [ ] The jazz and neo-soul curricula from the research, one track at a time (R-4).
+  - [x] Chord functions, keys that change partway, chords with their own scales, target notes, approaches, voicings and texture.
+  - [x] Tunes with forms, and drill length in choruses.
+  - [x] The jazz and neo-soul curricula from the research, one track at a time (R-4).
 - **Done when:** both tracks can be practised end to end, over the right feel.
 
 ### M5: Layout

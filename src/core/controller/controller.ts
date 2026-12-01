@@ -46,6 +46,8 @@ export type MusicalTime = 'always' | 'synced' | 'off';
 export interface PracticeSettings {
   /** seconds; null = no limit (counting up) */
   readonly drillLength: number | null;
+  /** for drills with chords: a number of passes through the progression instead (Q-33) */
+  readonly choruses: number | null;
   readonly whenTimeUp: 'deal' | 'stop';
   readonly musicalTime: MusicalTime;
 }
@@ -140,6 +142,7 @@ export interface Controller {
 const poolOptions = (pool: Pool): readonly unknown[] => (isRange(pool.options) ? [] : pool.options);
 
 export const DEFAULT_PRACTICE: PracticeSettings = {
+  choruses: null,
   drillLength: 120,
   whenTimeUp: 'deal',
   musicalTime: 'synced',
@@ -366,7 +369,7 @@ export function createController(options: ControllerOptions): Controller {
     pending = null;
     if (sessionStarted) drillsDone += 1;
     timer = {
-      length: practice.drillLength,
+      length: lengthOf(),
       elapsed: 0,
       runningSince: transport === 'running' ? at : null,
     };
@@ -609,8 +612,11 @@ export function createController(options: ControllerOptions): Controller {
       const now = clock.now();
       const before = practice;
       practice = { ...practice, ...change };
-      if (change.drillLength !== undefined && change.drillLength !== before.drillLength) {
-        timer = { ...timer, length: change.drillLength };
+      if (
+        (change.drillLength !== undefined && change.drillLength !== before.drillLength) ||
+        (change.choruses !== undefined && change.choruses !== before.choruses)
+      ) {
+        timer = { ...timer, length: lengthOf() };
         if (pending?.source === 'timer') {
           pending = null;
           cancel(now, ['next']);
@@ -666,7 +672,7 @@ export function createController(options: ControllerOptions): Controller {
             break;
           }
           transport = 'ready';
-          timer = { length: practice.drillLength, elapsed: 0, runningSince: null };
+          timer = { length: lengthOf(), elapsed: 0, runningSince: null };
           if (pending?.source === 'timer') pending = null;
           if (practice.musicalTime === 'synced' && music) {
             music = null;
@@ -719,6 +725,14 @@ export function createController(options: ControllerOptions): Controller {
   let pausedBar = 1;
   let pausedProgBeat = 0;
 
+  /** The drill timer's length: choruses of the progression when set, else the drill length. */
+  function lengthOf(): number | null {
+    const beats = view?.chords.reduce((sum, c) => sum + c.beats, 0) ?? 0;
+    if (practice.choruses && beats > 0)
+      return practice.choruses * beats * (60 / (drill.values['rhythm.tempo'] as number));
+    return practice.drillLength;
+  }
+
   function syncTimer(now: Time): void {
     if (timer.runningSince === null) return;
     timer = {
@@ -747,6 +761,7 @@ export function createController(options: ControllerOptions): Controller {
   const first = restored ?? dealDrill(null).drill;
   drill = first;
   view = viewOf(first, definitions);
+  timer = { ...timer, length: lengthOf() };
   state.set(snapshot());
   return controller;
 

@@ -33,6 +33,7 @@ export function chordSound({ engine, channel, events, settings }: SoundContext<C
   let chord: EventOf<'chord'> | null = null;
   let comp: string | null = null;
   let grid = 4;
+  let playing = true;
 
   const hit = (at: number, length: number, v: number) => {
     if (!chord) return;
@@ -67,10 +68,11 @@ export function chordSound({ engine, channel, events, settings }: SoundContext<C
     }),
     events.ahead(['chord'], (e) => {
       chord = e;
+      if (!playing) return;
       if (!comp) hit(e.at, (e.duration ?? 2) - 0.05, 0.8);
     }),
     events.ahead(['beat'], (e) => {
-      if (!comp || !bar || !chord) return;
+      if (!comp || !bar || !chord || !playing) return;
       const beatLength = e.duration ?? 0.5;
       const start = (e.data.number - 1) * grid;
       for (let step = 0; step < grid; step++) {
@@ -85,8 +87,9 @@ export function chordSound({ engine, channel, events, settings }: SoundContext<C
     events.ahead(['cancel'], (e) => {
       if (e.types === 'all' || e.types.includes('chord')) engine.cancelAfter(channel, e.at);
     }),
-    events.ahead(['drill'], () => {
+    events.ahead(['drill'], (e) => {
       chord = null;
+      playing = e.data.view.backing.includes('chords');
     }),
   ];
   return { dispose: () => offs.forEach((off) => off()) };

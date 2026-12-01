@@ -4,6 +4,8 @@
  */
 import type { AnyControl, AnyModule, CurriculumPlugIn, Instrument } from '../core/plugin';
 import { advancingGuitarist } from '../plugins/curricula/advancing-guitarist';
+import { jazz } from '../plugins/curricula/jazz';
+import { neoSoul } from '../plugins/curricula/neo-soul';
 import { guitar } from '../plugins/instruments/guitar';
 import { transport } from '../plugins/controls/transport';
 import { lessonPicker } from '../plugins/controls/lesson-picker';
@@ -23,7 +25,7 @@ import { chords } from '../plugins/modules/chords';
 import { bass } from '../plugins/modules/bass';
 import { progressionDisplay } from '../plugins/modules/progression';
 
-export const curricula: readonly CurriculumPlugIn[] = [advancingGuitarist];
+export const curricula: readonly CurriculumPlugIn[] = [advancingGuitarist, jazz, neoSoul];
 
 export const instruments: readonly Instrument[] = [guitar];
 

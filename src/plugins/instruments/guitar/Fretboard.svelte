@@ -21,7 +21,10 @@
 
   const strings = $derived((view?.values['guitar.strings'] as StringSet | undefined) ?? STRINGS);
   const range = $derived((view?.values['guitar.frets'] as FretRange | undefined) ?? WHOLE_NECK);
-  const names = $derived(new Map((view?.notes ?? []).map((n) => [pitchClass(n.note), n])));
+  // A chord's own scale, when the lesson names one, replaces the drill's (Q-23).
+  const names = $derived(
+    new Map((chord?.scale ?? view?.notes ?? []).map((n) => [pitchClass(n.note), n])),
+  );
   const targets = $derived(new Set((chord?.targets ?? []).map((n) => pitchClass(n.note))));
   const rootPc = $derived(view?.keyPc ?? -1);
 
