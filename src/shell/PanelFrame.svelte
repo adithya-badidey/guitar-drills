@@ -2,8 +2,12 @@
   import type { Snippet } from 'svelte';
   import type { AudioChannel } from '../core/plugin';
 
-  let { title, channel, children }: { title: string; channel?: AudioChannel; children: Snippet } =
-    $props();
+  let {
+    title,
+    channel,
+    wide = false,
+    children,
+  }: { title: string; channel?: AudioChannel; wide?: boolean; children: Snippet } = $props();
   // A channel never changes for the life of a panel, so its starting values are read once.
   const initial = (() => ({ volume: channel?.volume ?? 0.8, muted: channel?.muted ?? false }))();
   let volume = $state(initial.volume);
