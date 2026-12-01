@@ -3,7 +3,7 @@ title: "Guitar Drills: software design"
 status: accepted           # draft | in-review | accepted | superseded
 mode: design             # design | review | as-built
 scope: "Whole system (new design)"
-version: 1.0.0
+version: 1.1.0
 authors: [Adithya B, Claude]
 reviewers: [Adithya B]
 created: 2026-11-29
@@ -61,6 +61,7 @@ changelog:
   - { version: 0.16.1, date: 2026-11-30, change: "Q-66 and Q-67 resolved" }
   - { version: 0.16.2, date: 2026-11-30, change: "Q-65 resolved: ordinary static files; D-14 accepted" }
   - { version: 1.0.0, date: 2026-11-30, change: "Sections 9 to 11 agreed. Design accepted" }
+  - { version: 1.1.0, date: 2026-12-01, change: "M0 to M5 built. As-built notes added to Section 11" }
   - { version: 0.4.0, date: 2026-11-30, change: "Goals and requirements merged into Section 2, with requirements nested under each goal; new goal G-8 Musical context; later sections renumbered" }
   - { version: 0.4.1, date: 2026-11-30, change: "G-2 retired; FR-16 lookahead explained; control surface (FR-34) and lesson defaults (FR-33) added; Q-9 to Q-14 resolved" }
   - { version: 0.4.2, date: 2026-11-30, change: "Control surface panels arrangeable; presentations added (FR-35); Q-15 and Q-16 resolved" }
@@ -1635,6 +1636,18 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
   - [x] User scale and themes.
   - [x] Drag and drop.
 - **Done when:** all three presentations work and survive a reload, and dragging works in all three browsers.
+
+### As built
+
+Where the code differs from Sections 4 and 5, and why. Each is small, and each follows the three shapes.
+
+- **One parts control for every part.** Instead of each instrument shipping its own pool controls, one control (`controls/parts`) edits any part, and the shell gives each instrument a panel of it. This is the payoff of the Part shape (D-7). `Instrument.controls` stays for anything instrument-specific.
+- **More parts.** Besides the parts in Section 5.1: `backing` (what the backing plays), `harmony.progression` (the template for a scale's chords), `harmony.pace` (harmonic rhythm, K7), `targets` (K4, K5) and `voicing` (K9, K12, as a prompt for now).
+- **A part definition describes its options.** `PartDefinition` gained `options` (everything a pool can be widened to), `range` (for numbers) and `accepts` (values settable by hand outside the pool, such as an edited scale).
+- **The drill span says whether the timer is counting.** Its data carries `running` and `elapsed`, so a display can freeze the timer while paused or count up with no limit.
+- **The audio engine offers voices, not nodes.** Modules ask for a `tone` or `noise` with an envelope and filter, which lets the fake engine record every sound for timing tests.
+- **Q-57 (pins on a lesson change), provisionally:** pins are kept where their value fits the new lesson's pools. It lives in one function, `carryPins`, for user testing to settle.
+- **Not done yet:** the manual listening check in M3 needs ears.
 
 ### Later (Could)
 
