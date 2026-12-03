@@ -31,12 +31,12 @@ const openPosition = pool([{ from: 0, to: 4 }]);
 const positions = pool([...Array(8).keys()].map((i) => ({ from: i + 1, to: i + 5 })));
 
 /**
- * Goodrick's lessons run over simple modal vamps with a groove, not a drone:
- * the mode's chord and one that holds its colour note, with bass and drums,
- * in a few straight feels at an easy tempo.
+ * Goodrick's lessons run over simple modal vamps with a groove: the mode's
+ * chord and one that holds its colour note, with bass and drums, over a drone
+ * on the mode's root, in a few straight feels at an easy tempo.
  */
 const VAMP: DrillFormat['pools'] = {
-  backing: pool(['chords']),
+  backing: pool(['chords and drone']),
   'harmony.progression': pool(['modal']),
   'rhythm.genre': pool(['rock', 'funk', 'half-time', 'bossa nova']),
   'rhythm.tempo': { options: { min: 70, max: 100 }, order: 'random' },
