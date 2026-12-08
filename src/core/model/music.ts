@@ -13,6 +13,8 @@ export type HarmonyWhat =
       readonly parentKey: string;
       readonly mode: number;
     }
+  /** a scale you edited, as degrees from the dealt key (FR-5) */
+  | { readonly kind: 'custom'; readonly degrees: readonly string[] }
   /** a chord quality on the dealt key */
   | { readonly kind: 'chord'; readonly quality: string }
   /** a progression of chord functions in the dealt key */

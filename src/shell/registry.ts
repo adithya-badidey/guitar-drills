@@ -4,30 +4,54 @@
  */
 import type { AnyControl, AnyModule, CurriculumPlugIn, Instrument } from '../core/plugin';
 import { advancingGuitarist } from '../plugins/curricula/advancing-guitarist';
+import { guitar } from '../plugins/instruments/guitar';
 import { transport } from '../plugins/controls/transport';
 import { lessonPicker } from '../plugins/controls/lesson-picker';
 import { practiceControl } from '../plugins/controls/practice';
+import { partsControl } from '../plugins/controls/parts';
+import { scaleEditor } from '../plugins/controls/scale-editor';
 import { drillDisplay } from '../plugins/modules/drill-display';
 import { timerDisplay } from '../plugins/modules/timer-display';
 import { beatLights } from '../plugins/modules/beat-lights';
 import { click } from '../plugins/modules/click';
 import { cues } from '../plugins/modules/cues';
+import { drone } from '../plugins/modules/drone';
+import { scaleNaming } from '../plugins/modules/scale-naming';
 import { diagnostics } from '../plugins/modules/diagnostics';
 
 export const curricula: readonly CurriculumPlugIn[] = [advancingGuitarist];
 
-export const instruments: readonly Instrument[] = [];
+export const instruments: readonly Instrument[] = [guitar];
 
-export const controls: readonly AnyControl[] = [transport, lessonPicker, practiceControl];
+export const controls: readonly AnyControl[] = [
+  transport,
+  lessonPicker,
+  partsControl('harmony', 'Harmony', ['harmony.', 'backing']),
+  ...instruments.map((i) => partsControl(i.id, i.title, [`${i.id}.`])),
+  partsControl('rhythm', 'Rhythm', ['rhythm.']),
+  practiceControl,
+  scaleEditor,
+  ...instruments.flatMap((i) => i.controls),
+];
 
 export const modules: readonly AnyModule[] = [
   drillDisplay,
   timerDisplay,
+  ...instruments.flatMap((i) => i.modules),
   beatLights,
+  scaleNaming,
   click,
+  drone,
   cues,
   diagnostics,
 ];
 
-/** Modules hidden until you turn them on. */
-export const hiddenByDefault: ReadonlySet<string> = new Set(['diagnostics']);
+/** Panels hidden until you turn them on. */
+export const hiddenByDefault: ReadonlySet<string> = new Set([
+  'diagnostics',
+  'scale-editor',
+  'scale-naming',
+]);
+
+/** Panels that take the full width of the module area. */
+export const widePanels: ReadonlySet<string> = new Set(['fretboard']);

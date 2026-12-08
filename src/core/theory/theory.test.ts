@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  degree,
   modeTonic,
+  nameScale,
+  parentOf,
   note,
   noteName,
   pitchClass,
@@ -67,5 +70,21 @@ describe('scales', () => {
     expect(noteName(tonic)).toBe('D');
     expect(type.name).toBe('Dorian');
     expect(noteName(modeTonic(note('C'), 'major', 7).tonic)).toBe('B');
+  });
+});
+
+describe('naming scales (FR-32)', () => {
+  const named = (formula: string) => nameScale(formula.split(' ').map(degree)).name;
+  it('names exact scales', () => {
+    expect(named('1 2 b3 4 5 6 b7')).toBe('Dorian');
+    expect(named('1 b3 4 5 b7')).toBe('Minor pentatonic');
+  });
+  it('names an edited scale by its nearest scale and alterations', () => {
+    expect(named('1 2 b3 #4 5 6 b7')).toBe('Dorian ♯4');
+  });
+  it('finds the parent of a mode', () => {
+    const p = parentOf(note('D'), scaleType('dorian'))!;
+    expect(noteName(p.parentKey)).toBe('C');
+    expect(p.mode).toBe(2);
   });
 });

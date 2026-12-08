@@ -1600,11 +1600,11 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
 
 - **Proves:** the instrument add-on shape (D-4) and the harmony model.
 - **Tasks:**
-  - [ ] The guitar add-on: strings and frets parts, dealing, its controls, and the fretboard module.
-  - [ ] Controls for every pool and pin, and scale editing (FR-5).
-  - [ ] Drone and scale naming modules.
-  - [ ] All of *The Advancing Guitarist* 1.1 to 1.6, including the "a" variants and 1.6's rotation.
-  - [ ] The saved record and its first migration test (Section 7).
+  - [x] The guitar add-on: strings and frets parts, dealing, its controls, and the fretboard module.
+  - [x] Controls for every pool and pin, and scale editing (FR-5).
+  - [x] Drone and scale naming modules.
+  - [x] All of *The Advancing Guitarist* 1.1 to 1.6, including the "a" variants and 1.6's rotation.
+  - [x] The saved record and its first migration test (Section 7).
 - **Done when:** the whole *Advancing Guitarist* curriculum can be practised over a drone, and settings survive a reload.
 
 ### M3: The backing band
