@@ -433,6 +433,44 @@ describe('late ticks (Section 6.5)', () => {
   });
 });
 
+describe('the sounding chord is always sent', () => {
+  const twoBarChords = (r: ReturnType<typeof rig>) => {
+    r.controller.lesson('chords');
+    r.controller.pool('harmony.pace', { options: [2], order: 'random' });
+    r.controller.transport('deal');
+  };
+
+  it('sends a chord whose change came on a late beat, on the next beat', () => {
+    const r = rig();
+    twoBarChords(r);
+    r.controller.transport('start');
+    // the first tick comes 0.3 s late: beat 1, and its chord change, are missed
+    r.jump(0.4);
+    r.run(2);
+    const first = r.of('chord')[0]!;
+    const beat = 60 / 90;
+    expect(first.data.index).toBe(0);
+    expect(first.at).toBeCloseTo(0.1 + beat, 6);
+    expect(first.duration).toBeCloseTo(7 * beat, 6);
+  });
+
+  it('sends the chord on resume when the bar is partway through it', () => {
+    const r = rig();
+    twoBarChords(r);
+    r.controller.transport('start');
+    r.run(0.1 + bar * 1.5);
+    r.controller.transport('pause');
+    const before = r.of('chord').length;
+    r.run(10);
+    r.controller.transport('start');
+    r.run(11);
+    const resumed = r.of('chord').slice(before)[0]!;
+    expect(resumed.data.index).toBe(0);
+    expect(resumed.at).toBeCloseTo(10.1, 6);
+    expect(resumed.duration).toBeCloseTo(bar, 6);
+  });
+});
+
 describe('saving (Section 7)', () => {
   it('restores the drill you were on, with its pins (Q-59)', () => {
     const r = rig();
