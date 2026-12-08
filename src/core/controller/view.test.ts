@@ -6,6 +6,27 @@ import { viewOf } from './view';
 const drill = (values: Record<string, unknown>): Drill => ({ lesson: 'x', format: 0, values });
 
 describe('progressions in the drill view (K2, K4)', () => {
+  it('plays a two-chord modal vamp that holds each mode of C its colour note', () => {
+    const vamp = (mode: number) =>
+      viewOf(
+        drill({
+          'harmony.what': { kind: 'mode', parent: 'major', parentKey: 'C', mode },
+          backing: 'chords',
+          'harmony.progression': 'modal',
+        }),
+        CORE_PARTS,
+      ).chords.map((c) => c.chord.symbol);
+    expect([1, 2, 3, 4, 5, 6, 7].map(vamp)).toEqual([
+      ['Cmaj7', 'Fmaj7'],
+      ['Dm7', 'G7'],
+      ['Em7', 'Fmaj7'],
+      ['Fmaj7', 'G7'],
+      ['G7', 'Fmaj7'],
+      ['Am7', 'Fmaj7'],
+      ['Bm7♭5', 'Cmaj7'],
+    ]);
+  });
+
   it('resolves chord functions in the dealt key, with key changes partway', () => {
     const view = viewOf(
       drill({

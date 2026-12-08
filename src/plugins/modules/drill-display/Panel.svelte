@@ -4,12 +4,21 @@
 
   let { source }: PanelProps<EventStream, Record<string, never>> = $props();
   let view = $state<DrillView | null>(null);
+  let place = $state<{ step: number; steps: number | null }>({ step: 1, steps: null });
 
-  $effect(() => source.onTime(['drill'], (e) => (view = e.data.view)));
+  $effect(() =>
+    source.onTime(['drill'], (e) => {
+      view = e.data.view;
+      place = { step: e.data.step, steps: e.data.steps };
+    }),
+  );
 </script>
 
 {#if view}
   <div class="drill" aria-live="polite">
+    {#if place.steps !== null}
+      <p class="step">Drill {place.step} of {place.steps}</p>
+    {/if}
     <h3>{view.title}</h3>
     {#if view.notes.length}
       <ol class="notes" aria-label="Notes">
@@ -34,6 +43,12 @@
 {/if}
 
 <style>
+  .step {
+    margin: 0 0 0.2rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+    text-align: center;
+  }
   h3 {
     margin: 0 0 0.6rem;
     font-size: 2rem;

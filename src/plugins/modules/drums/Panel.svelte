@@ -57,4 +57,12 @@
     align-items: center;
     flex-wrap: wrap;
   }
+  .row label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .row input {
+    margin: 0;
+  }
 </style>

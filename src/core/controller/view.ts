@@ -161,7 +161,7 @@ function progressionOf(
   const t = template(String(drill.values['harmony.progression'] ?? 'I-IV-V-I'));
   const beats = (drill.values['rhythm.meter'] as Meter | undefined)?.beats ?? 4;
   return {
-    chords: t.degrees.map((d) => ({
+    chords: (t.byScale?.[scale.id] ?? t.degrees).map((d) => ({
       chord: chordView(chordOn(tonic, scale, d), targets),
       beats: paced(beats, pace),
     })),

@@ -1,46 +1,91 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { AudioChannel } from '../core/plugin';
 
   let {
     title,
-    channel,
+    mix,
+    onMix,
     wide = false,
+    arranging = false,
+    dragOver = false,
+    onMove,
+    onHide,
+    onDragStart,
+    onDragEnd,
+    onDrop,
     children,
-  }: { title: string; channel?: AudioChannel; wide?: boolean; children: Snippet } = $props();
-  // A channel never changes for the life of a panel, so its starting values are read once.
-  const initial = (() => ({ volume: channel?.volume ?? 0.8, muted: channel?.muted ?? false }))();
-  let volume = $state(initial.volume);
-  let muted = $state(initial.muted);
-  let attempt = $state(0);
+  }: {
+    title: string;
+    /** the panel's volume and mute, for modules with sound */
+    mix?: { readonly volume: number; readonly muted: boolean };
+    onMix?: (change: { volume?: number; muted?: boolean }) => void;
+    wide?: boolean;
+    arranging?: boolean;
+    dragOver?: boolean;
+    onMove?: (by: -1 | 1) => void;
+    onHide?: () => void;
+    onDragStart?: () => void;
+    onDragEnd?: () => void;
+    onDrop?: () => void;
+    children: Snippet;
+  } = $props();
 
-  $effect(() => {
-    if (!channel) return;
-    channel.volume = volume;
-    channel.muted = muted;
-  });
+  let attempt = $state(0);
+  let over = $state(false);
 </script>
 
-<section class="panel" class:wide aria-label={title}>
+<section
+  class="panel"
+  class:wide
+  class:arranging
+  class:target={over && dragOver}
+  aria-label={title}
+  draggable={arranging}
+  ondragstart={(e) => {
+    e.dataTransfer?.setData('text/plain', title);
+    onDragStart?.();
+  }}
+  ondragend={() => onDragEnd?.()}
+  ondragover={(e) => {
+    if (!dragOver) return;
+    e.preventDefault();
+    over = true;
+  }}
+  ondragleave={() => (over = false)}
+  ondrop={(e) => {
+    e.preventDefault();
+    over = false;
+    onDrop?.();
+  }}
+>
   <header>
     <h2>{title}</h2>
-    {#if channel}
+    {#if arranging}
+      <div class="strip" role="group" aria-label="Arrange {title}">
+        <button class="icon" onclick={() => onMove?.(-1)} aria-label="Move {title} earlier">
+          ↑
+        </button>
+        <button class="icon" onclick={() => onMove?.(1)} aria-label="Move {title} later">↓</button>
+        <button class="icon" onclick={() => onHide?.()} aria-label="Hide {title}">Hide</button>
+      </div>
+    {:else if mix}
       <div class="strip">
         <input
           type="range"
           min="0"
           max="1"
           step="0.01"
-          bind:value={volume}
+          value={mix.volume}
+          oninput={(e) => onMix?.({ volume: Number(e.currentTarget.value) })}
           aria-label="{title} volume"
         />
         <button
           class="icon"
-          aria-pressed={muted}
-          onclick={() => (muted = !muted)}
+          aria-pressed={mix.muted}
+          onclick={() => onMix?.({ muted: !mix.muted })}
           aria-label="Mute {title}"
         >
-          {muted ? 'Muted' : 'Mute'}
+          {mix.muted ? 'Muted' : 'Mute'}
         </button>
       </div>
     {/if}
@@ -68,6 +113,14 @@
   }
   .wide {
     grid-column: 1 / -1;
+  }
+  .arranging {
+    border-style: dashed;
+    cursor: grab;
+  }
+  .target {
+    border-color: var(--accent);
+    box-shadow: inset 0 3px 0 var(--accent);
   }
   header {
     display: flex;

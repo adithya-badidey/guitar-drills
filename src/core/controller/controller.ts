@@ -50,6 +50,10 @@ export interface PracticeSettings {
   readonly choruses: number | null;
   readonly whenTimeUp: 'deal' | 'stop';
   readonly musicalTime: MusicalTime;
+  /** bars of click before bar 1 when you press Start, or Reset while playing; 0 = none */
+  readonly countIn: number;
+  /** count in again before each new drill while the music plays */
+  readonly countInBetween: boolean;
 }
 
 export interface PartState {
@@ -94,6 +98,12 @@ export interface ControllerState {
     readonly runningSince: Time | null;
   };
   readonly session: { readonly drillsDone: number };
+  /** where you are in the lesson; `complete` once its last drill has ended */
+  readonly progress: {
+    readonly step: number;
+    readonly steps: number | null;
+    readonly complete: boolean;
+  };
   readonly musicRunning: boolean;
   /** why the last input was refused, if it was */
   readonly notice: string | null;
@@ -146,6 +156,8 @@ export const DEFAULT_PRACTICE: PracticeSettings = {
   drillLength: 120,
   whenTimeUp: 'deal',
   musicalTime: 'synced',
+  countIn: 0,
+  countInBetween: true,
 };
 
 interface Music {
@@ -162,6 +174,8 @@ interface Music {
   barProgBeat: number;
   /** 1-based pass through the progression */
   pass: number;
+  /** true until its first bar is sent: a drill starting there has had its count-in */
+  fresh: boolean;
 }
 
 interface PendingDrill {
@@ -171,6 +185,8 @@ interface PendingDrill {
   source: 'timer' | 'hand';
   /** the earliest time it may start */
   notBefore: Time;
+  /** false for a change to the current drill, which isn't a new step in the lesson */
+  counts: boolean;
 }
 
 const EPSILON = 1e-9;
@@ -218,6 +234,11 @@ export function createController(options: ControllerOptions): Controller {
   let music: Music | null = null;
   let musicEverStarted = false;
   let notice: string | null = null;
+  // Where you are in a lesson that has a length, and when its last drill ends.
+  let step = 1;
+  let restartLesson = false;
+  let complete = false;
+  let finishAt: Time | null = null;
 
   // --- Pools and dealing --------------------------------------------------
 
@@ -279,6 +300,7 @@ export function createController(options: ControllerOptions): Controller {
       decks: nextDecks,
       source: 'hand',
       notBefore: -Infinity,
+      counts: true,
     };
   }
 
@@ -325,6 +347,7 @@ export function createController(options: ControllerOptions): Controller {
         : null,
       timer: { ...timer },
       session: { drillsDone },
+      progress: { step, steps: lesson.drills ?? null, complete },
       musicRunning: music !== null,
       notice,
     };
@@ -337,14 +360,21 @@ export function createController(options: ControllerOptions): Controller {
   }
 
   /** Sends the current drill. Its duration is the time left; displays count down only while it's running. */
-  function sendDrill(at: Time): void {
+  function sendDrill(at: Time, running = transport === 'running'): void {
     const left = timer.length === null ? null : Math.max(0, timer.length - timer.elapsed);
-    const running = transport === 'running';
     publish({
       type: 'drill',
       at,
       duration: left,
-      data: { drill, view, number: drillsDone + 1, running, elapsed: timer.elapsed },
+      data: {
+        drill,
+        view,
+        number: drillsDone + 1,
+        step,
+        steps: lesson.drills ?? null,
+        running,
+        elapsed: timer.elapsed,
+      },
     });
   }
 
@@ -361,13 +391,23 @@ export function createController(options: ControllerOptions): Controller {
     if (!music && next.notBefore <= at) startPending(at);
   }
 
-  function startPending(at: Time): void {
+  /**
+   * Makes the waiting drill current from `at`. With `shownFrom` (the start of a
+   * count-in between drills), displays get it then, its timer held until `at`.
+   */
+  function startPending(at: Time, shownFrom?: Time): void {
     if (!pending) return;
     drill = pending.drill;
     view = pending.view;
     decks = pending.decks;
+    const counts = pending.counts;
     pending = null;
     if (sessionStarted) drillsDone += 1;
+    if (restartLesson) {
+      step = 1;
+      restartLesson = false;
+    } else if (counts && sessionStarted) step += 1;
+    finishAt = null;
     timer = {
       length: lengthOf(),
       elapsed: 0,
@@ -382,6 +422,7 @@ export function createController(options: ControllerOptions): Controller {
     }
     pausedBar = 1;
     pausedProgBeat = 0;
+    if (shownFrom !== undefined && shownFrom < at) sendDrill(shownFrom, false);
     sendDrill(at);
   }
 
@@ -413,8 +454,39 @@ export function createController(options: ControllerOptions): Controller {
   function startMusic(at: Time, bar = 1, progBeat = 0): void {
     const beats = progressionBeats();
     const p = beats ? progBeat % beats : 0;
-    music = { at, beat: 0, bar, barStartedAt: at, progBeat: p, barProgBeat: p, pass: 1 };
+    music = {
+      at,
+      beat: 0,
+      bar,
+      barStartedAt: at,
+      progBeat: p,
+      barProgBeat: p,
+      pass: 1,
+      fresh: true,
+    };
     musicEverStarted = true;
+  }
+
+  /** Sends the count-in's beats from `at`, at the drill's tempo and meter; returns when bar 1 starts. */
+  function countIn(at: Time, d: Drill): Time {
+    const bars = practice.countIn;
+    if (!bars) return at;
+    const m = d.values['rhythm.meter'] as Meter;
+    const length = 60 / (d.values['rhythm.tempo'] as number);
+    for (let i = 0; i < bars * m.beats; i++) {
+      publish({
+        type: 'count',
+        at: at + i * length,
+        duration: length,
+        data: {
+          beat: (i % m.beats) + 1,
+          bar: Math.floor(i / m.beats) + 1,
+          bars,
+          downbeat: i % m.beats === 0,
+        },
+      });
+    }
+    return at + bars * m.beats * length;
   }
 
   function stopMusic(at: Time): void {
@@ -428,7 +500,27 @@ export function createController(options: ControllerOptions): Controller {
       const at = music.at;
       const late = at < now - EPSILON;
       if (music.beat === 0) {
-        if (canStartAtBar(at)) startPending(at);
+        // The lesson ends at a bar, after a whole pass through the progression.
+        if (
+          finishAt !== null &&
+          at + EPSILON >= finishAt &&
+          (progression().length === 0 || music.progBeat === 0)
+        ) {
+          finishLesson(at);
+          return;
+        }
+        if (canStartAtBar(at)) {
+          // Between two drills, the band stops and the click counts in the next one.
+          if (practice.countIn > 0 && practice.countInBetween && !music.fresh && !late) {
+            const begin = countIn(at, pending!.drill);
+            startPending(begin, at);
+            music.at = begin;
+            music.fresh = true;
+            continue;
+          }
+          startPending(at);
+        }
+        music.fresh = false;
         music.barStartedAt = at;
         music.barProgBeat = music.progBeat;
         const m = meterOf();
@@ -511,6 +603,11 @@ export function createController(options: ControllerOptions): Controller {
   function runTimer(now: Time, horizon: Time): void {
     const end = timeUpAt();
     if (end === null) return;
+    if (lesson.drills !== undefined && step >= lesson.drills) {
+      if (horizon >= end && finishAt === null) finishAt = end;
+      if (finishAt !== null && !music) finishLesson(finishAt);
+      return;
+    }
     if (practice.whenTimeUp === 'deal' && !pending && now >= end - upNextLead - EPSILON) {
       const next = dealDrill(drill);
       wait({ ...next, source: 'timer', notBefore: end }, now);
@@ -525,6 +622,23 @@ export function createController(options: ControllerOptions): Controller {
     }
   }
 
+  /** The last drill has ended: stop, and deal the lesson's first drill again. */
+  function finishLesson(at: Time): void {
+    finishAt = null;
+    transport = 'ready';
+    timer = { ...timer, elapsed: timer.length ?? timer.elapsed, runningSince: null };
+    if (practice.musicalTime === 'synced' && music) stopMusic(at);
+    else cancel(at, ['drill', 'next']);
+    pausedBar = 1;
+    pausedProgBeat = 0;
+    pending = null;
+    decks = new Map();
+    restartLesson = true;
+    complete = true;
+    wait(dealDrill(null), at);
+    changed();
+  }
+
   // --- Inputs -------------------------------------------------------------
 
   function refuse(reason: string): void {
@@ -534,9 +648,9 @@ export function createController(options: ControllerOptions): Controller {
 
   function redealPending(now: Time): void {
     if (!pending) return;
-    const { source, notBefore } = pending;
+    const { source, notBefore, counts } = pending;
     const next = dealDrill(drill);
-    wait({ ...next, source, notBefore }, now);
+    wait({ ...next, source, notBefore, counts }, now);
   }
 
   const controller: Controller = {
@@ -564,6 +678,7 @@ export function createController(options: ControllerOptions): Controller {
           decks,
           source: 'hand',
           notBefore: -Infinity,
+          counts: false,
         },
         clock.now(),
       );
@@ -603,6 +718,9 @@ export function createController(options: ControllerOptions): Controller {
       lesson = next;
       userPools.clear();
       decks = new Map();
+      restartLesson = true;
+      complete = false;
+      finishAt = null;
       carryPins();
       wait(dealDrill(null, {}), clock.now());
       changed();
@@ -642,15 +760,18 @@ export function createController(options: ControllerOptions): Controller {
         case 'start': {
           if (transport === 'running' || transport === 'time up') return;
           const at = now + lookahead;
+          complete = false;
           if (!sessionStarted) {
             sessionStarted = true;
             publish({ type: 'session', at, duration: null, data: { drillsDone } });
           }
           transport = 'running';
-          timer = { ...timer, runningSince: at };
-          if (practice.musicalTime !== 'off' && !music) startMusic(at, pausedBar, pausedProgBeat);
-          if (pending && !music) startPending(at);
-          else sendDrill(at);
+          const counting = practice.musicalTime !== 'off' && !music;
+          const begin = counting ? countIn(at, pending?.drill ?? drill) : at;
+          timer = { ...timer, runningSince: begin };
+          if (counting) startMusic(begin, pausedBar, pausedProgBeat);
+          if (pending && !music) startPending(begin);
+          else sendDrill(begin);
           break;
         }
         case 'pause': {
@@ -667,19 +788,33 @@ export function createController(options: ControllerOptions): Controller {
           break;
         }
         case 'reset': {
-          if (transport === 'ready') {
-            wait(dealDrill(drill), now);
-            break;
+          // Back to the start of the same drill, however often you press it.
+          // While playing it keeps playing, from bar 1; otherwise it waits for Start.
+          const running = transport === 'running';
+          const at = running ? now + lookahead : now;
+          // A drill waiting to start is dropped: reset stays on this one.
+          if (pending) {
+            pending = null;
+            cancel(now, ['next']);
           }
-          transport = 'ready';
-          timer = { length: lengthOf(), elapsed: 0, runningSince: null };
-          if (pending?.source === 'timer') pending = null;
-          if (practice.musicalTime === 'synced' && music) {
+          pausedBar = 1;
+          pausedProgBeat = 0;
+          if (music) {
             music = null;
-            pausedBar = 1;
             cancel(now, 'all');
-          } else cancel(now, ['drill', 'next']);
-          sendDrill(now);
+          } else cancel(now, ['drill']);
+          if (running) {
+            const begin = shouldMusicRun() ? countIn(at, drill) : at;
+            timer = { length: lengthOf(), elapsed: 0, runningSince: begin };
+            if (shouldMusicRun()) startMusic(begin);
+            sendDrill(begin);
+            break;
+          } else {
+            if (transport !== 'ready') transport = 'ready';
+            timer = { length: lengthOf(), elapsed: 0, runningSince: null };
+            if (practice.musicalTime === 'always' && musicEverStarted) startMusic(at);
+          }
+          sendDrill(at);
           break;
         }
         case 'deal': {
@@ -707,13 +842,14 @@ export function createController(options: ControllerOptions): Controller {
       const now = clock.now();
       const horizon = now + lookahead;
       const before = transport;
+      const was = drill;
       runTimer(now, horizon);
       if (shouldMusicRun() && !music && transport === 'running') startMusic(horizon);
       if (music) scheduleMusic(now, horizon);
       else if (pending && horizon >= pending.notBefore)
         startPending(Math.max(now, pending.notBefore));
       events.flush(now);
-      if (before !== transport) changed();
+      if (before !== transport || was !== drill) changed();
     },
 
     dispose() {
@@ -762,6 +898,8 @@ export function createController(options: ControllerOptions): Controller {
   drill = first;
   view = viewOf(first, definitions);
   timer = { ...timer, length: lengthOf() };
+  // Displays show the drill before you press Start.
+  sendDrill(clock.now());
   state.set(snapshot());
   return controller;
 

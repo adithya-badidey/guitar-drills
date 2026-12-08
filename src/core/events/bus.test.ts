@@ -52,4 +52,16 @@ describe('EventBus', () => {
     expect(errors).toHaveLength(1);
     expect(seen).toEqual([1]);
   });
+
+  it('hands a late listener the latest events, so a newly shown panel starts up to date', () => {
+    let now = 0;
+    const bus = new EventBus({ now: () => now });
+    bus.publish(beat(1));
+    bus.publish(beat(2, 2));
+    now = 3;
+    bus.flush();
+    const seen: number[] = [];
+    bus.onTime(['beat'], (e) => seen.push(e.data.number));
+    expect(seen).toEqual([2]);
+  });
 });

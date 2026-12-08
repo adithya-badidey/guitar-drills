@@ -14,3 +14,18 @@ test('a jazz lesson plays a ii–V–I in time with target notes (M4)', async ({
   await expect(page.getByRole('region', { name: 'Drill' })).toContainText('Guide tones');
   expect(errors).toEqual([]);
 });
+
+test('a panel shown mid-drill starts up to date', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('combobox', { name: 'Lesson' }).selectOption('j12');
+  await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'Stage' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.waitForTimeout(500);
+  await page
+    .getByRole('group', { name: 'Layout' })
+    .getByRole('button', { name: 'Expanded' })
+    .click();
+  const progression = page.getByRole('region', { name: 'Progression' });
+  await expect(progression.locator('li')).toHaveCount(3);
+  await expect(progression).not.toContainText('No chords');
+});

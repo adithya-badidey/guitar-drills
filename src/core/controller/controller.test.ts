@@ -42,6 +42,21 @@ const curriculum: CurriculumPlugIn = {
       ],
     },
     {
+      id: 'short',
+      title: 'Three keys',
+      summary: '',
+      drills: 3,
+      formats: [
+        {
+          pools: {
+            'harmony.what': { options: [{ kind: 'scale', scale: 'dorian' }], order: 'random' },
+            'harmony.key': { options: [0, 2, 4], order: 'in order' },
+            'rhythm.tempo': { options: [90, 120], order: 'random' },
+          },
+        },
+      ],
+    },
+    {
       id: 'chords',
       title: 'Chords',
       summary: '',
@@ -79,7 +94,7 @@ function rig(practice: Partial<PracticeSettings> = {}, extra: Partial<Controller
   controller.practice({ drillLength: 60, whenTimeUp: 'deal', musicalTime: 'synced', ...practice });
   const log: { sentAt: number; event: ControllerEvent }[] = [];
   controller.events.ahead(
-    ['session', 'drill', 'next', 'bar', 'beat', 'cancel', 'chord', 'pass'],
+    ['session', 'drill', 'next', 'bar', 'beat', 'cancel', 'chord', 'pass', 'count'],
     (event) => log.push({ sentAt: now, event }),
   );
   return {
@@ -208,7 +223,7 @@ describe('a drill changes on the bar line (FR-13, FR-14)', () => {
 });
 
 describe('the transport (FR-6, Section 6.1)', () => {
-  it('stops when time is up, if set to stop; reset, then reset again deals', () => {
+  it('stops when time is up, if set to stop; reset keeps the drill, however often', () => {
     const r = rig({ whenTimeUp: 'stop' });
     r.controller.transport('start');
     r.run(61);
@@ -220,7 +235,105 @@ describe('the transport (FR-6, Section 6.1)', () => {
     expect(r.controller.state.get().transport).toBe('ready');
     expect(r.controller.state.get().drill).toEqual(before);
     r.controller.transport('reset');
-    expect(r.controller.state.get().drill).not.toEqual(before);
+    r.controller.transport('reset');
+    expect(r.controller.state.get().drill).toEqual(before);
+  });
+
+  it('reset while playing goes back to bar 1 of the same drill and keeps playing', () => {
+    const r = rig();
+    r.controller.transport('start');
+    const before = r.controller.state.get().drill;
+    r.run(20);
+    r.controller.transport('deal');
+    r.controller.transport('reset');
+    const state = r.controller.state.get();
+    expect(state.transport).toBe('running');
+    expect(state.drill).toEqual(before);
+    expect(state.waiting).toBeNull();
+    const drill = r.of('drill').at(-1)!;
+    expect(drill.at).toBeCloseTo(20.1, 6);
+    expect(drill.duration).toBeCloseTo(60, 6);
+    r.run(21);
+    const first = r.of('beat').find((b) => b.at > 20)!;
+    expect(first.at).toBeCloseTo(20.1, 6);
+    expect(first.data).toMatchObject({ number: 1, bar: 1 });
+  });
+
+  it('reset while paused goes back to the start, ready for Start', () => {
+    const r = rig();
+    r.controller.transport('start');
+    r.run(20);
+    r.controller.transport('pause');
+    r.controller.transport('reset');
+    expect(r.controller.state.get().transport).toBe('ready');
+    r.controller.transport('start');
+    r.run(21);
+    const first = r.of('beat').find((b) => b.at > 20)!;
+    expect(first.data).toMatchObject({ number: 1, bar: 1 });
+    expect(r.of('drill').at(-1)!.duration).toBeCloseTo(60, 6);
+  });
+
+  it('counts in before bar 1 on Start, and again on Reset while playing', () => {
+    const r = rig({ countIn: 1 });
+    r.controller.transport('start');
+    const counts = r.of('count');
+    expect(counts.map((c) => c.data.beat)).toEqual([1, 2, 3, 4]);
+    expect(counts[0]!.at).toBeCloseTo(0.1, 6);
+    const begin = 0.1 + bar;
+    expect(r.of('drill').at(-1)!.at).toBeCloseTo(begin, 6);
+    r.run(5);
+    const first = r.of('beat')[0]!;
+    expect(first.at).toBeCloseTo(begin, 6);
+    expect(first.data).toMatchObject({ number: 1, bar: 1 });
+
+    r.run(30);
+    r.controller.transport('reset');
+    const again = r.of('count').filter((c) => c.at > 30);
+    expect(again).toHaveLength(4);
+    expect(again[0]!.at).toBeCloseTo(30.1, 6);
+    r.run(35);
+    const restart = r.of('beat').find((b) => b.at > 30)!;
+    expect(restart.at).toBeCloseTo(30.1 + bar, 6);
+    expect(restart.data).toMatchObject({ number: 1, bar: 1 });
+    // the timer only starts counting at bar 1
+    expect(r.of('drill').at(-1)!.duration).toBeCloseTo(60, 6);
+  });
+
+  it('counts in again between drills, with the band silent, unless switched off', () => {
+    const between = (on: boolean) => {
+      const r = rig({ countIn: 1, countInBetween: on });
+      r.controller.transport('start');
+      r.run(80);
+      const second = r.of('drill').filter((d) => d.data.running)[1]!;
+      const counts = r.of('count').filter((c) => c.at > 10);
+      const beats = r.of('beat').filter((b) => b.at > second.at - 2 * bar && b.at < second.at);
+      return { r, second, counts, beats };
+    };
+    const on = between(true);
+    expect(on.counts).toHaveLength(4);
+    expect(on.second.at).toBeCloseTo(on.counts[0]!.at + bar, 6);
+    // no band beats during the count-in
+    expect(on.beats.filter((b) => b.at >= on.counts[0]!.at - 1e-6)).toHaveLength(0);
+    expect(on.second.duration).toBeCloseTo(60, 6);
+    // the displays get the new drill as the count-in starts, its timer held until bar 1
+    const shown = on.r.of('drill').find((d) => d.data.number === on.second.data.number)!;
+    expect(shown.at).toBeCloseTo(on.counts[0]!.at, 6);
+    expect(shown.data.running).toBe(false);
+    expect(shown.data.view).toEqual(on.second.data.view);
+    const off = between(false);
+    expect(off.counts).toHaveLength(0);
+  });
+
+  it('pausing during the count-in cancels the rest of it', () => {
+    const r = rig({ countIn: 2 });
+    r.controller.transport('start');
+    r.run(1);
+    r.controller.transport('pause');
+    const cancel = r.of('cancel').at(-1)!;
+    expect(cancel.at).toBeCloseTo(1, 6);
+    expect(cancel.types).toBe('all');
+    r.run(10);
+    expect(r.of('beat')).toHaveLength(0);
   });
 
   it('pause cancels what was sent; resume sends the drill with the time left (Section 6.4)', () => {
@@ -252,6 +365,53 @@ describe('the transport (FR-6, Section 6.1)', () => {
     expect(r.of('cancel').at(-1)!.types).toEqual(['drill']);
     r.run(15);
     expect(r.of('beat').filter((b) => b.at > 10.2).length).toBeGreaterThan(5);
+  });
+});
+
+describe('a lesson with a length', () => {
+  it('stops after its last drill, at a bar line, and starts again from drill 1', () => {
+    const r = rig();
+    r.controller.lesson('short');
+    r.controller.pin('rhythm.tempo', true);
+    r.controller.set('rhythm.tempo', 90);
+    r.controller.transport('start');
+    r.run(200);
+    const drills = r.of('drill').filter((d) => d.data.running);
+    expect(drills.map((d) => [d.data.step, d.data.drill.values['harmony.key']])).toEqual([
+      [1, 0],
+      [2, 2],
+      [3, 4],
+    ]);
+    const state = r.controller.state.get();
+    expect(state.transport).toBe('ready');
+    expect(state.progress).toEqual({ step: 1, steps: 3, complete: true });
+    expect(state.drill.values['harmony.key']).toBe(0);
+    // the last drill ends on a bar line after its 60 s, and nothing sounds after it
+    const lastBeat = r.of('beat').at(-1)!;
+    const end = r.of('cancel').at(-1)!.at;
+    expect(end).toBeGreaterThanOrEqual(drills[2]!.at + 60 - 1e-6);
+    expect(
+      Math.abs((end - drills[2]!.at) / bar - Math.round((end - drills[2]!.at) / bar)),
+    ).toBeLessThan(1e-6);
+    expect(lastBeat.at).toBeLessThan(end);
+
+    r.controller.transport('start');
+    expect(r.controller.state.get().progress.complete).toBe(false);
+    r.run(r.now + 61 + bar);
+    expect(r.controller.state.get().progress.step).toBe(2);
+  });
+
+  it('counts a new drill as a step, but not a change to the current one', () => {
+    const r = rig();
+    r.controller.lesson('short');
+    r.controller.transport('start');
+    r.run(1);
+    r.controller.set('rhythm.tempo', 120);
+    r.run(5);
+    expect(r.controller.state.get().progress.step).toBe(1);
+    r.controller.transport('deal');
+    r.run(10);
+    expect(r.controller.state.get().progress.step).toBe(2);
   });
 });
 

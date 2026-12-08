@@ -56,6 +56,11 @@ describe('every lesson', () => {
     for (const lesson of curriculum.lessons) {
       it(`${lesson.id} validates and deals 200 drills from its pools`, () => {
         expect(() => validateLesson(lesson, knownParts)).not.toThrow();
+        expect(lesson.steps?.length, 'how to practise').toBeGreaterThan(0);
+        expect(lesson.focus?.length, 'what to focus on').toBeGreaterThan(0);
+        expect(lesson.links?.length, 'where to listen and learn').toBeGreaterThan(0);
+        for (const l of lesson.links ?? [])
+          if (l.kind === 'read') expect(() => new URL(l.url)).not.toThrow();
         const controller = createController({
           clock: { now: () => 0 },
           rng: seeded(11),

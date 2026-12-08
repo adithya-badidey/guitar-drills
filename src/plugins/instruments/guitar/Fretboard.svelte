@@ -33,9 +33,12 @@
   const left = 30;
   const top = 14;
   const width = left + (FRETS + 1) * W;
-  const height = top * 2 + 5 * H;
+  /** room under string 6 for the side dots, clear of the notes */
+  const sideDots = top + 5 * H + 19;
+  const height = sideDots + 8;
   const x = (fret: number) => left + fret * W - W / 2;
   const y = (string: number) => top + (string - 1) * H;
+  // Side dots, as on the edge of a real neck: one dot, and two at the 12th fret.
   const markers = [3, 5, 7, 9, 12, 15];
 </script>
 
@@ -53,7 +56,12 @@
     rx="6"
   />
   {#each markers as m (m)}
-    <circle cx={x(m)} cy={top + 2.5 * H} r="4" class="marker" />
+    {#if m === 12}
+      <circle cx={x(m) - 5} cy={sideDots} r="3" class="marker" />
+      <circle cx={x(m) + 5} cy={sideDots} r="3" class="marker" />
+    {:else}
+      <circle cx={x(m)} cy={sideDots} r="3" class="marker" />
+    {/if}
   {/each}
   {#each { length: FRETS + 1 } as _, fret (fret)}
     <line
@@ -64,7 +72,6 @@
       class:nut={fret === 0}
       class="fret"
     />
-    <text x={x(fret)} y={height - 1} class="fretnum">{fret}</text>
   {/each}
   {#each STRINGS as s (s)}
     <line
@@ -115,9 +122,8 @@
     stroke-width: 1.6;
   }
   .marker {
-    fill: var(--border);
+    fill: var(--muted);
   }
-  .fretnum,
   .label {
     font-size: 9px;
     fill: var(--muted);

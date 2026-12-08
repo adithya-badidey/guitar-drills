@@ -1,6 +1,6 @@
 {
   "name": "guitar-drills",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A practice companion that deals drills and plays a backing band under them.",
   "scripts": {
     "dev": "vite",

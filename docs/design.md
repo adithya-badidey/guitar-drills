@@ -3,7 +3,7 @@ title: "Guitar Drills: software design"
 status: accepted           # draft | in-review | accepted | superseded
 mode: design             # design | review | as-built
 scope: "Whole system (new design)"
-version: 1.0.0
+version: 1.5.0
 authors: [Adithya B, Claude]
 reviewers: [Adithya B]
 created: 2026-11-29
@@ -61,6 +61,11 @@ changelog:
   - { version: 0.16.1, date: 2026-11-30, change: "Q-66 and Q-67 resolved" }
   - { version: 0.16.2, date: 2026-11-30, change: "Q-65 resolved: ordinary static files; D-14 accepted" }
   - { version: 1.0.0, date: 2026-11-30, change: "Sections 9 to 11 agreed. Design accepted" }
+  - { version: 1.1.0, date: 2026-11-30, change: "M0 to M5 built. As-built notes added to Section 11" }
+  - { version: 1.2.0, date: 2026-11-30, change: "As built: lessons can have a length in drills" }
+  - { version: 1.3.0, date: 2026-11-30, change: "Reset goes back to the start of the same drill and keeps playing; New drill renamed Next drill (FR-6, FR-10, Section 6.1)" }
+  - { version: 1.4.0, date: 2026-11-30, change: "As built: an optional count-in on Start and on Reset while playing" }
+  - { version: 1.5.0, date: 2026-11-30, change: "Count-in between drills (an option, on by default); the count-down beeps are now a Cues option, off by default (FR-30)" }
   - { version: 0.4.0, date: 2026-11-30, change: "Goals and requirements merged into Section 2, with requirements nested under each goal; new goal G-8 Musical context; later sections renumbered" }
   - { version: 0.4.1, date: 2026-11-30, change: "G-2 retired; FR-16 lookahead explained; control surface (FR-34) and lesson defaults (FR-33) added; Q-9 to Q-14 resolved" }
   - { version: 0.4.2, date: 2026-11-30, change: "Control surface panels arrangeable; presentations added (FR-35); Q-15 and Q-16 resolved" }
@@ -228,13 +233,13 @@ A session runs on its own, and anything I might need is one glance or one keystr
 
 | ID | Requirement | Priority | Acceptance |
 |---|---|---|---|
-| FR-6 | Drill timer controls: drill length (including no limit, counting up), start, pause and reset, and what happens when time is up (deal the next drill, or stop). Reset, when already stopped, deals a new drill. | Must | Each control behaves as described, in tests with a fake clock. With "deal the next drill" on, a session of any length runs with no input. |
+| FR-6 | Drill timer controls: drill length (including no limit, counting up), start, pause and reset, and what happens when time is up (deal the next drill, or stop). Reset goes back to the start of the same drill, however often you press it (still playing if it was); Next drill moves on. | Must | Each control behaves as described, in tests with a fake clock. With "deal the next drill" on, a session of any length runs with no input. |
 | FR-9 | Musical time can run always, run only while the drill timer runs, or be off. | Must | In "synced" mode, pausing the timer stops musical time, and resuming starts it again. |
 | FR-14 | The next drill is announced shortly before time is up. | Must | An "up next" event arrives 10 seconds before the end of a timed drill. |
-| FR-10 | Keyboard shortcuts: Space starts or pauses, R deals a new drill, B turns musical time on or off. | Must | Each works whenever focus isn't in a text field. |
+| FR-10 | Keyboard shortcuts: Space starts or pauses, R deals the next drill (the Next drill button), B turns musical time on or off. | Must | Each works whenever focus isn't in a text field. |
 | FR-22 | **Timer display module:** time remaining, progress bar, session time, drills done, and up next. | Must | Readable at a glance at any supported size. |
 | FR-23 | **Beat lights module:** the beat within the bar, with its groupings and the downbeat marked. | Must | Lights match the beat events, in any meter. |
-| FR-30 | **Cues module:** count-down beeps for the last 3 seconds, and a sound at each drill change. | Must | Can be switched off. |
+| FR-30 | **Cues module:** a sound at each drill change, and, as an option (off by default), count-down beeps for the last 3 seconds. | Must | Can be switched off. |
 | QR-5 | Scalable interface | Must | Usable from 360 px to 2560 px wide with no horizontal scrolling. A user scale control goes from 75% to 200%. |
 | QR-6 | Accessibility | Must | Every control can be reached by keyboard and is labelled. WCAG 2.2 AA contrast in light and dark themes. |
 
@@ -957,10 +962,9 @@ stateDiagram-v2
   Paused --> Running : start
   Running --> Running : time is up, set to deal
   Running --> TimeUp : time is up, set to stop
-  Running --> Ready : reset
+  Running --> Running : reset (back to bar 1)
   Paused --> Ready : reset
   TimeUp --> Ready : reset
-  Ready --> Ready : reset again deals a new drill
 ```
 
 Whether musical time runs in each state:
@@ -972,7 +976,7 @@ Whether musical time runs in each state:
 | **Off** | Silent | Silent | Silent | Silent |
 
 **Rules:**
-- Reset puts the timer back to the full drill length and keeps the drill. Reset when already Ready deals a new drill (FR-6).
+- Reset goes back to the start of the same drill, however often you press it (FR-6): the timer is full again and the music restarts from bar 1. While running it keeps running; paused or time up, it waits for Start. A drill waiting to start is dropped. Next drill (R) deals a new one.
 - Deal (R) never changes the state: it makes a waiting drill (Section 6.3) and the state carries on.
 - The first start in a session also starts the audio engine. Browsers only allow sound to start from a key press or a tap, so the shell does this inside the start key's handler, before calling `transport('start')`.
 - Anything that starts sound starts one lookahead (about 100 ms) in the future, so sound modules always have time to schedule it.
@@ -1630,11 +1634,25 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
 
 - **Proves:** every panel is arrangeable (FR-18, FR-19, FR-35). This comes last because of R-1.
 - **Tasks:**
-  - [ ] Show, hide and reorder panels, with keyboard controls.
-  - [ ] Compact, expanded and stage presentations, each with its own arrangement.
-  - [ ] User scale and themes.
-  - [ ] Drag and drop.
+  - [x] Show, hide and reorder panels, with keyboard controls.
+  - [x] Compact, expanded and stage presentations, each with its own arrangement.
+  - [x] User scale and themes.
+  - [x] Drag and drop.
 - **Done when:** all three presentations work and survive a reload, and dragging works in all three browsers.
+
+### As built
+
+Where the code differs from Sections 4 and 5, and why. Each is small, and each follows the three shapes.
+
+- **One parts control for every part.** Instead of each instrument shipping its own pool controls, one control (`controls/parts`) edits any part, and the shell gives each instrument a panel of it. This is the payoff of the Part shape (D-7). `Instrument.controls` stays for anything instrument-specific.
+- **More parts.** Besides the parts in Section 5.1: `backing` (what the backing plays), `harmony.progression` (the template for a scale's chords), `harmony.pace` (harmonic rhythm, K7), `targets` (K4, K5) and `voicing` (K9, K12, as a prompt for now).
+- **A part definition describes its options.** `PartDefinition` gained `options` (everything a pool can be widened to), `range` (for numbers) and `accepts` (values settable by hand outside the pool, such as an edited scale).
+- **The drill span says whether the timer is counting.** Its data carries `running` and `elapsed`, so a display can freeze the timer while paused or count up with no limit.
+- **The audio engine offers voices, not nodes.** Modules ask for a `tone` or `noise` with an envelope and filter, which lets the fake engine record every sound for timing tests.
+- **A lesson can have a length.** `Lesson.drills` says how many drills it lasts; without it, drills keep coming as before. Each new drill (dealt by the timer or by hand once you have started) is a step; changing a part of the current drill is not. After the last drill's time is up, the lesson ends at a bar line, after a whole pass through the progression. The transport goes back to ready and says the lesson is complete, and the lesson's first drill is dealt again, so Start goes through it once more. The drill span carries `step` and `steps` for "Drill 4 of 6", and the state carries `progress`. J4 uses it: six drills, each key once with the long vamp and once with the short one.
+- **A count-in, as an option.** The Practice panel's Count-in (none, 1 bar or 2 bars) sends `count` spans before bar 1, at the drill's tempo and meter, when you press Start, or Reset while playing. Unless you switch off 'Count in between drills too', it also comes before each new drill that starts while the music plays: the band stops at the drill's boundary, the click counts in, and the new drill starts at bar 1 with its full time. The click module always plays them, whatever its own settings; nothing else does. The drill timer starts at bar 1. Pausing during the count-in cancels the rest of it. There is no count-in when musical time is off, or when the music is already running (musical time "always").
+- **Q-57 (pins on a lesson change), provisionally:** pins are kept where their value fits the new lesson's pools. It lives in one function, `carryPins`, for user testing to settle.
+- **Not done yet:** the manual listening check in M3 needs ears.
 
 ### Later (Could)
 

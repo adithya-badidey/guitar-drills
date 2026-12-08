@@ -47,6 +47,26 @@
     </select>
   </label>
   <label>
+    <span>Count-in</span>
+    <select
+      value={String($ctl.practice.countIn)}
+      onchange={(e) => source.practice({ countIn: Number(e.currentTarget.value) })}
+    >
+      <option value="0">None</option>
+      <option value="1">1 bar</option>
+      <option value="2">2 bars</option>
+    </select>
+  </label>
+  <label class="check">
+    <input
+      type="checkbox"
+      checked={$ctl.practice.countInBetween}
+      disabled={!$ctl.practice.countIn}
+      onchange={(e) => source.practice({ countInBetween: e.currentTarget.checked })}
+    />
+    <span>Count in between drills too</span>
+  </label>
+  <label>
     <span>Musical time</span>
     <select
       value={$ctl.practice.musicalTime}
@@ -70,6 +90,12 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+  }
+  label.check {
+    flex-direction: row;
+    align-items: center;
+    align-self: end;
+    gap: 0.4rem;
   }
   span {
     color: var(--muted);

@@ -45,6 +45,26 @@ const lessons: Lesson[] = [
   // Stage 1: feel and shapes
   {
     id: 'n1',
+    links: [
+      { kind: 'listen', label: "D'Angelo – Untitled (How Does It Feel)" },
+      { kind: 'listen', label: 'Erykah Badu – On & On' },
+      {
+        kind: 'watch',
+        label: 'Neo-soul feel behind the beat',
+        query: 'neo soul guitar feel behind the beat lesson',
+      },
+      {
+        kind: 'read',
+        label: 'The Pudding: the groove of J Dilla',
+        url: 'https://pudding.cool/2023/06/groove/',
+      },
+    ],
+    steps: [
+      'Play short stabs of a maj9 shape, locked to the kick drum.',
+      'Mute the strings between stabs so each one is short.',
+      "Don't play any other notes; just feel.",
+    ],
+    focus: ['Laid-back time: sit a little behind the beat.', 'Short, percussive chords.'],
     title: 'N1 Feel-only stabs',
     summary:
       'Short maj9 stabs locked to the kick drum, and nothing else. All feel, no notes to think about.',
@@ -65,6 +85,24 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n2',
+    links: [
+      { kind: 'listen', label: 'Tom Misch – South of the River' },
+      {
+        kind: 'watch',
+        label: 'Neo-soul chords: triad to 9th',
+        query: 'neo soul guitar chords maj9 m9 lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Pickup Music: how to play neo-soul chords',
+        url: 'https://pickupmusic.com/learning-pathway-post/neo-soul-day-2-how-to-play-neo-soul-chords',
+      },
+    ],
+    steps: [
+      'Play each chord as a triad, then add the 7th, then the 9th.',
+      'Keep the 7th on top, then the 9th on top.',
+    ],
+    focus: ['How each added note changes the colour of the chord.'],
     title: 'N2 Triad to 7th to 9th',
     summary:
       'Grow each chord from a triad to a 7th to a 9th, with the 7th and then the 9th on top.',
@@ -87,6 +125,29 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n3',
+    links: [
+      { kind: 'listen', label: 'Jimi Hendrix – Little Wing' },
+      { kind: 'listen', label: 'Curtis Mayfield – People Get Ready' },
+      {
+        kind: 'watch',
+        label: 'Hammer-on chord embellishments',
+        query: 'neo soul guitar hammer on chord embellishments lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Pickup Music: 10 R&B guitar techniques',
+        url: 'https://pickupmusic.com/blog/10-must-know-r-b-guitar-techniques',
+      },
+    ],
+    steps: [
+      'Hold one chord shape.',
+      'Decorate it with the ornament shown, such as a hammer-on from the 6th to the 7th, on beat 2.',
+      "Repeat until it's relaxed and in time.",
+    ],
+    focus: [
+      'Ornaments that keep the chord ringing.',
+      'Placing the ornament at the same spot each bar.',
+    ],
     title: 'N3 Ornaments on a held shape',
     summary:
       'Hold one chord shape and decorate it: hammer from the 6th to the 7th in major, hammer onto the 9th in minor, slide into a target.',
@@ -113,6 +174,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n4',
+    links: [
+      { kind: 'listen', label: "Erykah Badu – Didn't Cha Know" },
+      {
+        kind: 'watch',
+        label: 'Diatonic 7th chords on the top strings',
+        query: 'neo soul diatonic 7th chords top four strings guitar',
+      },
+    ],
+    steps: [
+      'Play the same shape family on each chord of the key, a bar each, along strings 4 to 1.',
+      'Keep the top note moving smoothly.',
+    ],
+    focus: ['Seeing one shape across the whole neck.'],
     title: 'N4 One shape across the neck',
     summary:
       'The same shape family on every chord of the key, a bar each, moving along strings 4 to 1.',
@@ -136,6 +210,19 @@ const lessons: Lesson[] = [
   // Stage 2: lines, fills and double stops
   {
     id: 'n5',
+    links: [
+      { kind: 'listen', label: 'Tom Misch – It Runs Through Me' },
+      {
+        kind: 'watch',
+        label: 'Relative minor pentatonic over major',
+        query: 'relative minor pentatonic over major progression neo soul guitar',
+      },
+    ],
+    steps: [
+      "Play the minor pentatonic rooted on the key's 6th degree.",
+      "Land on each chord's root as it arrives.",
+    ],
+    focus: ['Why the relative-minor pentatonic works over a major loop.'],
     title: 'N5 Relative-minor pentatonic over a major loop',
     summary:
       'Over I–vi–IV–V, play the minor pentatonic rooted on the 6th of the key. Land on each chord’s root as it changes.',
@@ -156,6 +243,21 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n6',
+    links: [
+      { kind: 'listen', label: 'Jimi Hendrix – Little Wing' },
+      { kind: 'listen', label: 'John Mayer – Gravity' },
+      {
+        kind: 'watch',
+        label: 'Chord and fill playing',
+        query: 'chord fill playing neo soul guitar lesson Hendrix',
+      },
+    ],
+    steps: [
+      'Stab the chord on beat 1.',
+      'Fill the rest of the bar with a short pentatonic phrase.',
+      'Land the fill on a chord tone of the next chord.',
+    ],
+    focus: ['Switching between rhythm and lead without dropping the time.'],
     title: 'N6 Stab and fill',
     summary:
       'Stab the chord on beat 1, then fill with a pentatonic phrase that lands on a chord tone of the next chord. The band leaves the chords to you.',
@@ -175,6 +277,25 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n7',
+    links: [
+      { kind: 'listen', label: 'Jimi Hendrix – The Wind Cries Mary' },
+      { kind: 'listen', label: 'Curtis Mayfield – Move On Up' },
+      {
+        kind: 'watch',
+        label: 'Thumb-over chord shapes',
+        query: 'thumb over chord shapes Hendrix guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Premier Guitar: Hendrix rhythm guitar',
+        url: 'https://www.premierguitar.com/lessons/rhythm/jimi-hendrix-rhythm-guitar?rebelltitem=15',
+      },
+    ],
+    steps: [
+      'Fret the root with your thumb on string 6, and the chord on the higher strings.',
+      'Add pentatonic embellishments, moving from a chord tone to the next scale note.',
+    ],
+    focus: ['The Hendrix and Mayfield way of playing chords and melody together.'],
     title: 'N7 Thumb-over shapes',
     summary:
       'Root with the thumb on string 6, chord on top, and pentatonic embellishments from a chord tone to the next scale note.',
@@ -196,6 +317,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n8',
+    links: [
+      { kind: 'listen', label: 'Jimi Hendrix – Little Wing' },
+      {
+        kind: 'watch',
+        label: 'Double stops in 3rds',
+        query: 'double stops thirds neo soul guitar lesson',
+      },
+    ],
+    steps: [
+      'Play the major scale harmonised in 3rds on the dealt string pair.',
+      "At each chord change, land the pair whose lower note is the chord's 3rd.",
+    ],
+    focus: ['Two-note shapes that move smoothly through the key.'],
     title: 'N8 Double stops in 3rds',
     summary:
       'The major scale harmonised in 3rds over a I–IV vamp. Land the pair whose lower note is the chord’s 3rd on each change.',
@@ -216,6 +350,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n9',
+    links: [
+      { kind: 'listen', label: "Otis Redding – (Sittin' On) The Dock of the Bay" },
+      {
+        kind: 'watch',
+        label: 'Double stops in 6ths',
+        query: 'sixths double stops soul guitar lesson',
+      },
+    ],
+    steps: [
+      'Play the scale in 6ths on skipped strings, then in 4ths.',
+      'Land on chord tones at each change.',
+    ],
+    focus: ['The open, gospel-like sound of 6ths.'],
     title: 'N9 Double stops in 4ths and 6ths',
     summary: 'The same vamp in 6ths on skipped string pairs, then 4ths, landing on chord tones.',
     formats: [
@@ -235,6 +382,26 @@ const lessons: Lesson[] = [
   // Stage 3: progression vocabulary
   {
     id: 'n10',
+    links: [
+      { kind: 'listen', label: "D'Angelo – Brown Sugar" },
+      { kind: 'listen', label: 'Jill Scott – A Long Walk' },
+      {
+        kind: 'watch',
+        label: 'Neo-soul chord progressions',
+        query: 'neo soul chord progressions guitar',
+      },
+      {
+        kind: 'read',
+        label: 'Pickup Music: 10 essential neo-soul progressions',
+        url: 'https://www.pickupmusic.com/blog/10-essential-neo-soul-chord-progressions-for-guitarists',
+      },
+    ],
+    steps: [
+      "Learn the loop's chords in the dealt key.",
+      'Keep the 7th of each chord on top.',
+      'Vary the voicing each time the loop repeats.',
+    ],
+    focus: ['Knowing the classic loops in every key.'],
     title: 'N10 Ten progressions in all keys',
     summary:
       'One of ten classic loops per drill, two passes in each key round the cycle of 4ths. Keep the 7th of each chord on top.',
@@ -254,6 +421,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n11',
+    links: [
+      { kind: 'listen', label: 'Stevie Wonder – Overjoyed' },
+      {
+        kind: 'watch',
+        label: 'Borrowed iv chord (modal mixture)',
+        query: 'borrowed iv chord minor iv modal mixture guitar',
+      },
+    ],
+    steps: [
+      'Play the progression and find the borrowed iv chord.',
+      'Bring out its ♭3, the note from the minor key.',
+    ],
+    focus: ['The bittersweet sound of the borrowed iv chord.'],
     title: 'N11 Modal mixture',
     summary:
       'Borrow the iv chord from the minor key. Its ♭3 is the note that colours the progression.',
@@ -275,6 +455,24 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n12',
+    links: [
+      { kind: 'listen', label: 'Robert Glasper – Afro Blue' },
+      {
+        kind: 'watch',
+        label: 'Quartal chords on guitar',
+        query: 'quartal chords guitar neo soul lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Premier Guitar: chromatic quartals',
+        url: 'https://www.premierguitar.com/articles/21102-rhythm-rules-chromatic-quartals',
+      },
+    ],
+    steps: [
+      'Stack 4ths on the top strings over the drone.',
+      'Move the stack through the scale, then slide the lower notes chromatically under a fixed top note.',
+    ],
+    focus: ['The floating, unresolved sound of quartal harmony.'],
     title: 'N12 Quartals over a pedal',
     summary:
       'Stacks of 4ths moving through the scale over one bass note, then sliding the lower voices chromatically under a fixed top note.',
@@ -296,6 +494,24 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n13',
+    links: [
+      { kind: 'listen', label: 'Tom Misch – Disco Yes' },
+      {
+        kind: 'watch',
+        label: 'Neo-soul lead lines over progressions',
+        query: 'neo soul guitar lead lines over chord progression lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Fundamental Changes: neo-soul guitar',
+        url: 'https://www.fundamental-changes.com/neo-soul-guitar-lesson/',
+      },
+    ],
+    steps: [
+      "Play lines from the key's scale over the loop.",
+      "Land on each chord's 3rd as it arrives, connecting two positions.",
+    ],
+    focus: ['Following the changes with a single line.'],
     title: 'N13 Major and minor lines over loops',
     summary:
       'Lines from the key’s scale over ii–V–I and I–vi–IV–V, joining two positions, landing on each 3rd.',
@@ -315,6 +531,30 @@ const lessons: Lesson[] = [
   // Stage 4: gospel colours
   {
     id: 'n14',
+    links: [
+      { kind: 'listen', label: 'Donny Hathaway – A Song for You' },
+      {
+        kind: 'watch',
+        label: 'Gospel passing chords',
+        query: 'gospel passing chords guitar lesson',
+      },
+      {
+        kind: 'read',
+        label: 'PianoGroove: gospel passing chords',
+        url: 'https://pianogroove.com/blues-piano-lessons/gospel-passing-chords-substitutions/',
+      },
+      {
+        kind: 'read',
+        label: 'Hear and Play: passing chords',
+        url: 'https://hearandplay.com/main/two-important-passing-chords-to-major-and-minor-chords/',
+      },
+    ],
+    steps: [
+      'Play the progression, slowly at first.',
+      'Notice the passing chord between the main chords.',
+      'Land on the 3rd of I after each passing chord.',
+    ],
+    focus: ['How passing chords create movement toward I.'],
     title: 'N14 Passing chords',
     summary:
       'A diminished passing chord from IV back to I, a sus on IV, and a tritone-substitute dominant before I.',
@@ -337,6 +577,20 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n15',
+    links: [
+      { kind: 'listen', label: 'Robert Glasper Experiment – Black Radio' },
+      {
+        kind: 'watch',
+        label: 'Altered dominant in neo-soul',
+        query: 'altered dominant minor ii V i neo soul guitar',
+      },
+    ],
+    steps: [
+      'Play the minor ii–V–i with 9th chords.',
+      'On the altered dominant, lean on the ♭9 or ♯9.',
+      'Land on the 9 of the i chord.',
+    ],
+    focus: ['Tension and release with neo-soul colours.'],
     title: 'N15 Minor ii–V–i with an altered dominant',
     summary:
       '9th chords in minor, with an altered dominant. Use its ♭9 or ♯9, and land on the 9 of the i.',
@@ -359,6 +613,19 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n16',
+    links: [
+      { kind: 'listen', label: 'Tom Misch – Lost in Paris' },
+      {
+        kind: 'watch',
+        label: 'Chord melody inside solos',
+        query: 'neo soul guitar chords inside solo lesson',
+      },
+    ],
+    steps: [
+      'Solo over the loop.',
+      'At each chord change, play a chord voicing with your melody note on top.',
+    ],
+    focus: ['Mixing chords and single notes in one part.'],
     title: 'N16 Chords inside solos',
     summary: 'Solo over a loop, and put a melody note on top of a chord voicing at each change.',
     formats: [
@@ -377,6 +644,19 @@ const lessons: Lesson[] = [
   // Stage 5: styles and performance
   {
     id: 'n17',
+    links: [
+      { kind: 'listen', label: "Wes Montgomery – Bumpin' on Sunset" },
+      { kind: 'watch', label: 'Melanie Faye style', query: 'Melanie Faye guitar style lesson' },
+      {
+        kind: 'read',
+        label: 'Guitar World: play like Melanie Faye',
+        url: 'https://www.guitarworld.com/lessons/how-to-play-guitar-like-melanie-faye',
+      },
+    ],
+    steps: [
+      'Try the style shown, such as flutter chords, double-stop waves or octaves, over the vamp.',
+    ],
+    focus: ["One player's signature sound, as a study."],
     title: 'N17 Style studies',
     summary:
       'Optional studies, one player’s idea each: flutter chords, double-stop waves around a chord, octaves, and triads.',
@@ -399,6 +679,25 @@ const lessons: Lesson[] = [
   },
   {
     id: 'n18',
+    links: [
+      { kind: 'listen', label: "D'Angelo – Voodoo" },
+      { kind: 'listen', label: 'Hiatus Kaiyote – Nakamarra' },
+      {
+        kind: 'watch',
+        label: 'Neo-soul rhythm guitar parts',
+        query: 'neo soul rhythm guitar part arrangement lesson',
+      },
+      {
+        kind: 'read',
+        label: 'Pickup Music: neo-soul pathway',
+        url: 'https://www.pickupmusic.com/guitar/guitar-classes/neo-soul-pathway',
+      },
+    ],
+    steps: [
+      'Play the loop as a performance: verse and chorus.',
+      'Shape it: sparse in the verse, fuller in the chorus.',
+    ],
+    focus: ['Making a part that serves a song.'],
     title: 'N18 Performance loops',
     summary: 'Longer loops with a verse and a chorus. Play the whole thing as a performance.',
     formats: [

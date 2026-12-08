@@ -31,6 +31,8 @@ export class EventBus implements EventStream {
   private readonly early: Subscriber[] = [];
   private readonly late: Subscriber[] = [];
   private queue: ControllerEvent[] = [];
+  /** the latest event of each type heard so far */
+  private readonly latest = new Map<EventType, ControllerEvent>();
 
   constructor(private readonly options: EventBusOptions) {}
 
@@ -38,8 +40,25 @@ export class EventBus implements EventStream {
     return this.add(this.early, types, handler as unknown as Handler);
   }
 
+  /**
+   * A display that starts listening late (a panel shown or a layout switched
+   * mid-drill) is first handed the latest event of each type it asks for, in
+   * time order, so it starts up to date rather than blank.
+   */
   onTime<K extends EventType>(types: readonly K[], handler: Handler<K>): Unsubscribe {
-    return this.add(this.late, types, handler as unknown as Handler);
+    const off = this.add(this.late, types, handler as unknown as Handler);
+    const wanted = new Set<EventType>(types);
+    const replay = [...this.latest.values()]
+      .filter((e) => wanted.has(e.type))
+      .sort((a, b) => a.at - b.at);
+    for (const event of replay) {
+      try {
+        (handler as unknown as (e: ControllerEvent) => void)(event);
+      } catch (error) {
+        this.options.onError?.(error, event);
+      }
+    }
+    return off;
   }
 
   now(): Time {
@@ -63,7 +82,9 @@ export class EventBus implements EventStream {
   flush(now: Time = this.options.now()): void {
     const heard = now - this.latency();
     while (this.queue.length && this.queue[0]!.at <= heard) {
-      this.deliver(this.late, this.queue.shift()!);
+      const event = this.queue.shift()!;
+      this.latest.set(event.type, event);
+      this.deliver(this.late, event);
     }
   }
 
