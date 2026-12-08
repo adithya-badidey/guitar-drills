@@ -1,7 +1,10 @@
-import type { DrillView } from '../events';
-import type { Drill, HarmonyWhat } from '../model';
+import type { ChordView, DrillView } from '../events';
+import { template } from './progressions';
+import type { Drill, HarmonyWhat, Meter } from '../model';
 import type { PartDefinition } from '../plugin';
 import {
+  chordOn,
+  chordSymbol,
   customScale,
   degree,
   modeTonic,
@@ -11,6 +14,7 @@ import {
   scaleType,
   spellScale,
   spellTonic,
+  type Chord,
   type Note,
   type ScaleType,
 } from '../theory';
@@ -82,5 +86,31 @@ export function viewOf(drill: Drill, parts: readonly PartDefinition[]): DrillVie
     backing: String(drill.values['backing'] ?? 'none'),
     details,
     values: drill.values,
+    ...progressionOf(drill, tonic, scale),
+  };
+}
+
+const chordView = (c: Chord): ChordView => ({
+  symbol: chordSymbol(c),
+  numeral: c.numeral,
+  rootPc: pitchClass(c.root),
+  notes: c.notes,
+  targets: [],
+  scale: null,
+});
+
+/** The chords the backing plays: built from the drill's scale with its progression template (FR-12). */
+function progressionOf(
+  drill: Drill,
+  tonic: Note,
+  scale: ScaleType | null,
+): Pick<DrillView, 'chords' | 'progression'> {
+  const backing = String(drill.values['backing'] ?? '');
+  if (!backing.includes('chords') || !scale) return { chords: [], progression: null };
+  const t = template(String(drill.values['harmony.progression'] ?? 'I-IV-V-I'));
+  const beats = (drill.values['rhythm.meter'] as Meter | undefined)?.beats ?? 4;
+  return {
+    chords: t.degrees.map((d) => ({ chord: chordView(chordOn(tonic, scale, d)), beats })),
+    progression: t.name,
   };
 }

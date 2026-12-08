@@ -2,6 +2,7 @@ import { GENRES, meter, type HarmonyWhat, type Meter, type Swing } from '../mode
 import { PARENTS, SCALES, scaleType, spellTonic } from '../theory';
 import { noteName } from '../theory';
 import type { PartDefinition } from '../plugin';
+import { TEMPLATES, template } from './progressions';
 
 const KEY_NAMES = [...Array(12).keys()].map((pc) => noteName(spellTonic(pc, scaleType('ionian'))));
 
@@ -69,6 +70,13 @@ export const CORE_PARTS: readonly PartDefinition[] = [
     defaultPool: { options: ['drone'], order: 'random' },
     options: ['drone', 'chords', 'chords and drone', 'none'],
     describe: (v) => String(v),
+  },
+  {
+    path: 'harmony.progression',
+    label: 'Progression',
+    defaultPool: { options: ['I-IV-V-I'], order: 'random' },
+    options: TEMPLATES.map((t) => t.id),
+    describe: (v) => template(String(v)).name,
   },
   {
     path: 'rhythm.tempo',

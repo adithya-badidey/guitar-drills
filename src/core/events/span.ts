@@ -33,6 +33,10 @@ export interface DrillView {
   readonly details: readonly { readonly label: string; readonly value: string }[];
   /** the raw values of every part, for instrument modules */
   readonly values: Readonly<Record<string, unknown>>;
+  /** the progression the backing plays, if it plays chords */
+  readonly chords: readonly { readonly chord: ChordView; readonly beats: number }[];
+  /** e.g. "ii–V–I" */
+  readonly progression: string | null;
 }
 
 export interface ChordView {
