@@ -4,6 +4,8 @@ A practice companion that deals drills for you (a key, a scale, chord or progres
 
 It runs entirely in the browser, with no account, no tracking and no server.
 
+**Try it:** [adithya-badidey.github.io/guitar-drills](https://adithya-badidey.github.io/guitar-drills/)
+
 - **Design:** [docs/design.md](docs/design.md) describes what it does and how it's built.
 - **Research:** [docs/research/](docs/research/) holds the curriculum research behind the jazz and neo-soul tracks.
 
