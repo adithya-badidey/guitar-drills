@@ -139,17 +139,26 @@
     }
   });
 
-  // Sound may only start from a key press or a tap (Section 6.1).
+  // Sound may only start from a key press or a tap (Section 6.1). Browsers
+  // differ on which events count (Firefox may want a whole click), so every
+  // one of them tries. A refusal can leave resume() waiting rather than failing,
+  // and the app's clock is the audio clock, so if sound still isn't running
+  // shortly after a press, say so instead of sitting frozen.
   let audioBlocked = $state(false);
+  let check: ReturnType<typeof setTimeout> | undefined;
   const unlock = () => {
     if (engine.running) return;
     engine.resume().then(
-      () => (audioBlocked = false),
+      () => (audioBlocked = !engine.running),
       () => (audioBlocked = true),
     );
+    clearTimeout(check);
+    check = setTimeout(() => (audioBlocked = !engine.running), 500);
   };
-  window.addEventListener('pointerdown', unlock, true);
-  window.addEventListener('keydown', unlock, true);
+  const onState = () => (audioBlocked = audioBlocked && !engine.running);
+  engine.context.addEventListener('statechange', onState);
+  const gestures = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup', 'touchend'] as const;
+  for (const g of gestures) window.addEventListener(g, unlock, true);
 
   const ticker = startTicker(() => controller.tick());
   let frame = requestAnimationFrame(function loop() {
@@ -164,8 +173,9 @@
     cancelAnimationFrame(frame);
     sounds.forEach((s) => s.part.dispose());
     controller.dispose();
-    window.removeEventListener('pointerdown', unlock, true);
-    window.removeEventListener('keydown', unlock, true);
+    for (const g of gestures) window.removeEventListener(g, unlock, true);
+    engine.context.removeEventListener('statechange', onState);
+    clearTimeout(check);
     window.removeEventListener('pagehide', save);
     document.removeEventListener('visibilitychange', onHide);
   });
@@ -205,7 +215,9 @@
   </header>
   {#if audioBlocked}
     <p class="notice" role="alert">
-      Your browser didn't allow sound to start. Tap Start again to try once more.
+      Your browser hasn't let sound start, so the drill can't run yet. Click anywhere on the page to
+      try again. In Firefox, you can also allow audio for this site: click the icon at the left of
+      the address bar, then set Autoplay to "Allow audio and video".
     </p>
   {/if}
   {#if storageNotice}
