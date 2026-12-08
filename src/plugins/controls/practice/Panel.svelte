@@ -21,6 +21,22 @@
     </select>
   </label>
   <label>
+    <span>For progressions</span>
+    <select
+      value={String($ctl.practice.choruses)}
+      onchange={(e) =>
+        source.practice({
+          choruses: e.currentTarget.value === 'null' ? null : Number(e.currentTarget.value),
+        })}
+    >
+      <option value="null">Use the drill length</option>
+      {#each [1, 2, 3, 4, 8] as n (n)}<option value={String(n)}>
+          {n}
+          {n === 1 ? 'chorus' : 'choruses'}
+        </option>{/each}
+    </select>
+  </label>
+  <label>
     <span>When time is up</span>
     <select
       value={$ctl.practice.whenTimeUp}

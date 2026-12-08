@@ -17,14 +17,22 @@ export type HarmonyWhat =
   | { readonly kind: 'custom'; readonly degrees: readonly string[] }
   /** a chord quality on the dealt key */
   | { readonly kind: 'chord'; readonly quality: string }
-  /** a progression of chord functions in the dealt key */
-  | {
-      readonly kind: 'progression';
-      readonly id: string;
-      readonly title: string;
-      readonly steps: readonly ProgressionStep[];
-      readonly mode?: 'major' | 'minor';
-    };
+  /** a progression or tune of chord functions in the dealt key (Q-32) */
+  | Progression;
+
+export interface Progression {
+  readonly kind: 'progression';
+  readonly id: string;
+  readonly title: string;
+  /** the chords; for a tune, its sections' chords are played in `form` order instead */
+  readonly steps: readonly ProgressionStep[];
+  readonly sections?: Readonly<Record<string, readonly ProgressionStep[]>>;
+  /** e.g. ['A', 'A', 'B', 'A'] */
+  readonly form?: readonly string[];
+  readonly mode?: 'major' | 'minor';
+  /** a scale for the whole progression, e.g. "minor-pentatonic@6" rooted on the key's 6th (K6) */
+  readonly scale?: string;
+}
 
 export interface ProgressionStep {
   /** a chord function such as "ii7", "V7/ii" or "bVIImaj7" */
@@ -32,6 +40,33 @@ export interface ProgressionStep {
   readonly beats: number;
   /** a scale for this chord, only if the lesson names one (Q-23) */
   readonly scale?: string;
+  /** a key change for this stretch, as a function of the harmony's key, e.g. "bII" (Q-42) */
+  readonly key?: string;
+}
+
+/** The notes to aim for, relative to the chord that's sounding (K4). */
+export interface Targets {
+  readonly label: string;
+  /** chord degrees such as "3", "7", "b9"; "guide" means the 3rd and 7th */
+  readonly degrees: readonly string[];
+  /** how to reach them, e.g. "a half step below" or "an enclosure" (K5) */
+  readonly approach?: string;
+}
+
+/** How to play it: a voicing family or texture, as a prompt (K9, K12). */
+export interface Voicing {
+  readonly label: string;
+}
+
+/** Shorthand for writing progressions: "ii7:4 V7:4 Imaj7:8". */
+export function steps(text: string): ProgressionStep[] {
+  return text
+    .trim()
+    .split(/\s+/)
+    .map((token) => {
+      const [fn, beats = '4', key] = token.split(':') as [string, string?, string?];
+      return { fn, beats: Number(beats), ...(key ? { key } : {}) };
+    });
 }
 
 export interface Meter {
@@ -63,6 +98,10 @@ export type Backing = 'drone' | 'chords' | 'chords and drone' | 'none';
 export const DRILL_PARTS = [
   'harmony.what',
   'harmony.key',
+  'harmony.progression',
+  'harmony.pace',
+  'targets',
+  'voicing',
   'backing',
   'rhythm.tempo',
   'rhythm.meter',

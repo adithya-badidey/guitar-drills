@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   chordOf,
+  resolveFunction,
+  shiftKey,
   chordOn,
   chordSymbol,
   degree,
@@ -108,5 +110,22 @@ describe('chords (FR-12)', () => {
   });
   it('spells chords from a quality', () => {
     expect(chordOf(note('Bb'), 'm7').notes.map((n) => n.name)).toEqual(['B♭', 'D♭', 'F', 'A♭']);
+  });
+});
+
+describe('chord functions (K2)', () => {
+  const sym = (fn: string, key: string) => chordSymbol(resolveFunction(fn, note(key)));
+  it('resolves numerals in any key', () => {
+    expect(['ii7', 'V7', 'Imaj7'].map((f) => sym(f, 'F'))).toEqual(['Gm7', 'C7', 'Fmaj7']);
+    expect(['iiø7', 'V7b9', 'im6'].map((f) => sym(f, 'A'))).toEqual(['Bm7♭5', 'E7♭9', 'Am6']);
+  });
+  it('resolves secondary dominants and borrowed chords', () => {
+    expect(sym('V7/ii', 'C')).toBe('A7');
+    expect(sym('iv6', 'C')).toBe('Fm6');
+    expect(sym('bII7', 'C')).toBe('D♭7');
+    expect(sym('bVIImaj7', 'Eb')).toBe('D♭maj7');
+  });
+  it('moves a key partway', () => {
+    expect(noteName(shiftKey(note('C'), 'bII'))).toBe('D♭');
   });
 });

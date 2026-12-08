@@ -1,8 +1,13 @@
 import type { ChordView, DrillView } from '../events';
 import { template } from './progressions';
-import type { Drill, HarmonyWhat, Meter } from '../model';
+import type { Drill, HarmonyWhat, Meter, Targets } from '../model';
 import type { PartDefinition } from '../plugin';
 import {
+  degreeInterval,
+  resolveFunction,
+  shiftKey,
+  transpose,
+  type SpelledNote,
   chordOn,
   chordSymbol,
   customScale,
@@ -67,7 +72,7 @@ export function viewOf(drill: Drill, parts: readonly PartDefinition[]): DrillVie
   const title = scale
     ? `${key} ${scale.name}`
     : what?.kind === 'progression'
-      ? `${what.title} in ${key}`
+      ? `${what.title} in ${key}${what.mode === 'minor' ? ' minor' : ''}`
       : `${key} ${what?.kind === 'chord' ? what.quality : ''}`.trim();
   const details = parts
     .filter(
@@ -82,7 +87,11 @@ export function viewOf(drill: Drill, parts: readonly PartDefinition[]): DrillVie
     key,
     keyPc: pitchClass(tonic),
     scale: scale?.id ?? null,
-    notes: scale ? spellScale(tonic, scale) : [],
+    notes: scale
+      ? spellScale(tonic, scale)
+      : what?.kind === 'progression'
+        ? progressionScale(what, tonic)
+        : [],
     backing: String(drill.values['backing'] ?? 'none'),
     details,
     values: drill.values,
@@ -90,27 +99,85 @@ export function viewOf(drill: Drill, parts: readonly PartDefinition[]): DrillVie
   };
 }
 
-const chordView = (c: Chord): ChordView => ({
+/** The notes to aim for on a chord: its own tones by number, or extensions above its root (K4). */
+export function targetNotes(c: Chord, t: Targets | undefined): SpelledNote[] {
+  if (!t) return [];
+  const out: SpelledNote[] = [];
+  for (const d of t.degrees.flatMap((x) => (x === 'guide' ? ['3', '7'] : [x]))) {
+    const plain = !/[b#]/.test(d) && Number(d) <= 7;
+    const tone = c.notes.find((n) => n.degree.replace(/[♭♯𝄫𝄪]/gu, '') === d);
+    if (plain) {
+      if (tone) out.push(tone);
+      continue;
+    }
+    const n = transpose(c.root, degreeInterval(degree(d)));
+    out.push({ note: n, name: noteName(n), degree: d.replace(/b/g, '♭').replace(/#/g, '♯') });
+  }
+  return out;
+}
+
+const chordView = (
+  c: Chord,
+  targets: Targets | undefined,
+  scale: readonly SpelledNote[] | null = null,
+): ChordView => ({
   symbol: chordSymbol(c),
   numeral: c.numeral,
   rootPc: pitchClass(c.root),
   notes: c.notes,
-  targets: [],
-  scale: null,
+  targets: targetNotes(c, targets),
+  scale,
 });
 
-/** The chords the backing plays: built from the drill's scale with its progression template (FR-12). */
+const paced = (beats: number, pace: number) => Math.max(1, Math.round(beats * pace));
+
+/**
+ * The chords of the drill: a progression or tune written as chord functions,
+ * or for a scale, its progression template when the backing plays chords (FR-12).
+ */
 function progressionOf(
   drill: Drill,
   tonic: Note,
   scale: ScaleType | null,
 ): Pick<DrillView, 'chords' | 'progression'> {
+  const what = drill.values['harmony.what'] as HarmonyWhat | undefined;
+  const pace = (drill.values['harmony.pace'] as number | undefined) ?? 1;
+  const targets = drill.values['targets'] as Targets | undefined;
+  if (what?.kind === 'progression') {
+    const list =
+      what.form && what.sections ? what.form.flatMap((s) => what.sections![s] ?? []) : what.steps;
+    return {
+      chords: list.map((step) => {
+        const key = step.key ? shiftKey(tonic, step.key) : tonic;
+        const c = resolveFunction(step.fn, key);
+        const own = step.scale ? spellScale(c.root, scaleType(step.scale)) : null;
+        return { chord: chordView(c, targets, own), beats: paced(step.beats, pace) };
+      }),
+      progression: what.title,
+    };
+  }
   const backing = String(drill.values['backing'] ?? '');
   if (!backing.includes('chords') || !scale) return { chords: [], progression: null };
   const t = template(String(drill.values['harmony.progression'] ?? 'I-IV-V-I'));
   const beats = (drill.values['rhythm.meter'] as Meter | undefined)?.beats ?? 4;
   return {
-    chords: t.degrees.map((d) => ({ chord: chordView(chordOn(tonic, scale, d)), beats })),
+    chords: t.degrees.map((d) => ({
+      chord: chordView(chordOn(tonic, scale, d), targets),
+      beats: paced(beats, pace),
+    })),
     progression: t.name,
   };
+}
+
+/** The scale shown for a progression: its own (rooted on a degree of the key), or the key's major or minor. */
+export function progressionScale(
+  what: Extract<HarmonyWhat, { kind: 'progression' }>,
+  tonic: Note,
+): readonly SpelledNote[] {
+  if (what.scale) {
+    const [id, at] = what.scale.split('@') as [string, string?];
+    const root = at ? transpose(tonic, degreeInterval(degree(at))) : tonic;
+    return spellScale(root, scaleType(id));
+  }
+  return spellScale(tonic, scaleType(what.mode === 'minor' ? 'aeolian' : 'ionian'));
 }
