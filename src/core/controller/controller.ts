@@ -176,6 +176,11 @@ interface Music {
   pass: number;
   /** true until its first bar is sent: a drill starting there has had its count-in */
   fresh: boolean;
+  /**
+   * true when the sounding chord hasn't been sent: its change came on a late
+   * beat, or the music started partway through it. It is sent on the next beat.
+   */
+  chordOwed: boolean;
 }
 
 interface PendingDrill {
@@ -463,6 +468,7 @@ export function createController(options: ControllerOptions): Controller {
       barProgBeat: p,
       pass: 1,
       fresh: true,
+      chordOwed: true,
     };
     musicEverStarted = true;
   }
@@ -541,6 +547,14 @@ export function createController(options: ControllerOptions): Controller {
       }
       const m = meterOf();
       const chords = progression();
+      if (chords.length && late) {
+        // A chord change on a beat we're too late for is sent on the next beat.
+        let start = 0;
+        for (const c of chords) {
+          if (start === music.progBeat) music.chordOwed = true;
+          start += c.beats;
+        }
+      }
       if (chords.length && !late) {
         if (music.progBeat === 0) {
           publish({
@@ -552,16 +566,20 @@ export function createController(options: ControllerOptions): Controller {
         }
         let start = 0;
         chords.forEach((c, index) => {
-          if (start === music!.progBeat) {
+          const end = start + c.beats;
+          const changes = start === music!.progBeat;
+          const owed = music!.chordOwed && music!.progBeat > start && music!.progBeat < end;
+          if (changes || owed) {
             publish({
               type: 'chord',
               at,
-              duration: c.beats * beatLength(),
+              duration: (end - music!.progBeat) * beatLength(),
               data: { chord: c.chord, index, of: chords.length },
             });
           }
-          start += c.beats;
+          start = end;
         });
+        music.chordOwed = false;
       }
       if (!late) {
         let groupStart = false;
