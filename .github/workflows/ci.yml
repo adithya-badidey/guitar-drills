@@ -6,6 +6,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      all_browsers:
+        description: Run the end-to-end tests in all three browsers
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: ${{ github.ref == 'refs/heads/main' && fromJSON('["chromium","firefox","webkit"]') || fromJSON('["chromium"]') }}
+        browser: ${{ (github.ref == 'refs/heads/main' || inputs.all_browsers) && fromJSON('["chromium","firefox","webkit"]') || fromJSON('["chromium"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,6 +51,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # The runner has no sound card. Firefox's audio clock only moves with an
+      # output device, so give it a silent one.
+      - if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=silent
+          pactl set-default-sink silent
       - run: npx playwright test --project=${{ matrix.browser }}
 
   deploy:
