@@ -58,3 +58,32 @@ body {
     animation: none !important;
   }
 }
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+button,
+select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--muted);
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+button[aria-pressed='true'] {
+  background: var(--border);
+}
+input[type='range'] {
+  accent-color: var(--accent);
+}

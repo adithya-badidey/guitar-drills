@@ -1586,14 +1586,14 @@ The current *Advancing Guitarist Drills* app stays live until the new one matche
 
 - **Proves:** the controller, the event stream and the audio engine keep time (QR-1, QR-2), including in a background tab (R-2).
 - **Tasks:**
-  - [ ] `theory`: notes, spelling, keys, scales and modes.
-  - [ ] `model`: part, pool, lesson and drill, with validators.
-  - [ ] `events`: spans, cancel and the event stream.
-  - [ ] `controller`: dealing, pins and pools, the transport, the waiting drill and boundaries, cancel, late ticks. Tested with a fake clock.
-  - [ ] `platform`: audio engine, clock, ticker in a Web Worker.
-  - [ ] Modules: click, beat lights, timer display, drill display, cues, diagnostics.
-  - [ ] Controls: transport, lesson picker, drill length.
-  - [ ] Lessons 1.1 and 1.1a, with a fixed tempo.
+  - [x] `theory`: notes, spelling, keys, scales and modes.
+  - [x] `model`: part, pool, lesson and drill, with validators.
+  - [x] `events`: spans, cancel and the event stream.
+  - [x] `controller`: dealing, pins and pools, the transport, the waiting drill and boundaries, cancel, late ticks. Tested with a fake clock.
+  - [x] `platform`: audio engine, clock, ticker in a Web Worker.
+  - [x] Modules: click, beat lights, timer display, drill display, cues, diagnostics.
+  - [x] Controls: transport, lesson picker, drill length.
+  - [x] Lessons 1.1 and 1.1a, with a fixed tempo.
 - **Done when:** you can practise the modes of C to a click with a drill timer, and the timing tests pass in all three browsers.
 
 ### M2: Guitar and harmony
