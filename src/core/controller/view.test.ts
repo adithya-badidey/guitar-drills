@@ -94,6 +94,43 @@ describe('progressions in the drill view (K2, K4)', () => {
     ]);
   });
 
+  it('roots a chord’s own scale on another degree, marks it outside, and drops its targets', () => {
+    const view = (key: number, scale: string) =>
+      viewOf(
+        drill({
+          'harmony.what': {
+            kind: 'progression',
+            id: 'out',
+            title: 'Out',
+            mode: 'minor',
+            steps: [
+              { fn: 'i7', beats: 16, scale: 'dorian' },
+              { fn: 'i7', beats: 8, scale, outside: true },
+              { fn: 'i7', beats: 8, scale: 'dorian' },
+            ],
+          },
+          'harmony.key': key,
+          targets: { label: '3rd', degrees: ['3'] },
+        }),
+        CORE_PARTS,
+      ).chords.map((c) => c.chord);
+    const [home, out, back] = view(0, 'altered@5');
+    expect(out!.symbol).toBe('Cm7');
+    expect(out!.scaleName).toBe('G Altered');
+    expect(out!.scale!.map((n) => n.name)).toEqual(['G', 'A♭', 'B♭', 'C♭', 'D♭', 'E♭', 'F']);
+    expect([home, out, back].map((c) => c!.outside)).toEqual([false, true, false]);
+    expect([home, out, back].map((c) => c!.targets.map((t) => t.name))).toEqual([
+      ['E♭'],
+      [],
+      ['E♭'],
+    ]);
+    // No double flats or sharps, in any key.
+    for (let key = 0; key < 12; key++)
+      for (const scale of ['minor-pentatonic@b2', 'minor-pentatonic@7', 'minor-pentatonic@b6'])
+        for (const n of view(key, scale)[1]!.scale!)
+          expect(Math.abs(n.note.acc), `${key} ${scale} ${n.name}`).toBeLessThan(2);
+  });
+
   it('roots a progression scale on a degree of the key (K6)', () => {
     const view = viewOf(
       drill({

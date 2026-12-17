@@ -38,8 +38,13 @@ export interface ProgressionStep {
   /** a chord function such as "ii7", "V7/ii" or "bVIImaj7" */
   readonly fn: string;
   readonly beats: number;
-  /** a scale for this chord, only if the lesson names one (Q-23) */
+  /**
+   * a scale for this chord, only if the lesson names one (Q-23); it starts on the
+   * chord's root, or on another degree above it, e.g. "altered@5"
+   */
   readonly scale?: string;
+  /** the scale is deliberately outside the chord, so there are no target notes */
+  readonly outside?: boolean;
   /** a key change for this stretch, as a function of the harmony's key, e.g. "bII" (Q-42) */
   readonly key?: string;
 }

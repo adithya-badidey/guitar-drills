@@ -29,6 +29,21 @@ test('in J1 the band stops for every fourth bar, then comes back', async ({ page
   await expect(out).toBeHidden({ timeout: 5000 });
 });
 
+test('in J29 the progression says when you are outside, and the scale changes', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await page.getByRole('combobox', { name: 'Lesson' }).selectOption('j29');
+  await page.getByRole('button', { name: 'Start' }).click();
+  const now = page.getByRole('region', { name: 'Progression' }).locator('li[aria-current="true"]');
+  await expect(now).toContainText('Home', { timeout: 5000 });
+  const scale = () => now.locator('.scale').textContent();
+  const home = await scale();
+  await expect(now).toContainText('Outside', { timeout: 15_000 });
+  expect(await scale()).not.toBe(home);
+  await expect(now).toContainText('Home', { timeout: 10_000 });
+});
+
 test('a panel shown mid-drill starts up to date', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('combobox', { name: 'Lesson' }).selectOption('j12');

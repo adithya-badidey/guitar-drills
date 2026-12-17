@@ -121,15 +121,35 @@ export function targetNotes(c: Chord, t: Targets | undefined): SpelledNote[] {
 const chordView = (
   c: Chord,
   targets: Targets | undefined,
-  scale: readonly SpelledNote[] | null = null,
+  scale: StepScale | null = null,
+  outside = false,
 ): ChordView => ({
   symbol: chordSymbol(c),
   numeral: c.numeral,
   rootPc: pitchClass(c.root),
   notes: c.notes,
-  targets: targetNotes(c, targets),
-  scale,
+  // Aiming for chord tones makes no sense while you're outside.
+  targets: outside ? [] : targetNotes(c, targets),
+  scale: scale?.notes ?? null,
+  scaleName: scale?.name ?? null,
+  outside,
 });
+
+interface StepScale {
+  readonly notes: readonly SpelledNote[];
+  readonly name: string;
+}
+
+/** A chord's own scale, e.g. "dorian" on its root, or "altered@5" a 5th above it. */
+function stepScale(text: string, root: Note): StepScale {
+  const [id, at] = text.split('@') as [string, string?];
+  const type = scaleType(id);
+  let tonic = at ? transpose(root, degreeInterval(degree(at))) : root;
+  // Far from the key, the strict spelling can need double flats: use the simplest instead.
+  if (at && spellScale(tonic, type).some((n) => Math.abs(n.note.acc) > 1))
+    tonic = spellTonic(pitchClass(tonic), type);
+  return { notes: spellScale(tonic, type), name: `${noteName(tonic)} ${type.name}` };
+}
 
 const paced = (beats: number, pace: number) => Math.max(1, Math.round(beats * pace));
 
@@ -152,8 +172,8 @@ function progressionOf(
       chords: list.map((step) => {
         const key = step.key ? shiftKey(tonic, step.key) : tonic;
         const c = resolveFunction(step.fn, key);
-        const own = step.scale ? spellScale(c.root, scaleType(step.scale)) : null;
-        return { chord: chordView(c, targets, own), beats: paced(step.beats, pace) };
+        const own = step.scale ? stepScale(step.scale, c.root) : null;
+        return { chord: chordView(c, targets, own, step.outside), beats: paced(step.beats, pace) };
       }),
       progression: what.title,
     };
