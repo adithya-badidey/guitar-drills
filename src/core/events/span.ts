@@ -46,6 +46,10 @@ export interface ChordView {
   readonly notes: readonly SpelledNote[];
   readonly targets: readonly SpelledNote[];
   readonly scale: readonly SpelledNote[] | null;
+  /** e.g. "G Altered" */
+  readonly scaleName: string | null;
+  /** whether that scale is deliberately outside the chord */
+  readonly outside: boolean;
 }
 
 export type ControllerEvent =

@@ -23,7 +23,10 @@ export function render(link: LessonLink): Rendered {
       };
     }
     case 'watch':
-      return { label: link.label, links: [{ text: 'YouTube', url: youtube(link.query) }] };
+      return {
+        label: link.label,
+        links: [{ text: 'YouTube', url: 'url' in link ? link.url : youtube(link.query) }],
+      };
     case 'read':
       return {
         label: link.label,

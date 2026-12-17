@@ -14,6 +14,8 @@ const view = (root: string, q: string): ChordView => {
     notes: c.notes,
     targets: [],
     scale: null,
+    scaleName: null,
+    outside: false,
   };
 };
 

@@ -19,15 +19,23 @@
     ];
     return () => offs.forEach((off) => off());
   });
+  /** Some progressions go outside and come home: say which is which. */
+  const goesOut = $derived(view?.chords.some((c) => c.chord.outside) ?? false);
 </script>
 
 {#if view && view.chords.length}
   <p class="name">{view.progression} in {view.key}{pass > 0 ? ` · pass ${pass}` : ''}</p>
   <ol class="chords">
     {#each view.chords as c, i (i)}
-      <li class:on={i === current} aria-current={i === current ? 'true' : undefined}>
+      <li
+        class:on={i === current}
+        class:outside={c.chord.outside}
+        aria-current={i === current ? 'true' : undefined}
+      >
         <span class="symbol">{c.chord.symbol}</span>
         <span class="numeral">{c.chord.numeral}</span>
+        {#if c.chord.scaleName}<span class="scale">{c.chord.scaleName}</span>{/if}
+        {#if goesOut}<span class="place">{c.chord.outside ? 'Outside' : 'Home'}</span>{/if}
       </li>
     {/each}
   </ol>
@@ -61,6 +69,17 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-text);
+  }
+  li.outside {
+    border-style: dashed;
+    border-color: var(--accent);
+  }
+  .scale,
+  .place {
+    font-size: 0.8rem;
+  }
+  .place {
+    font-weight: 600;
   }
   .symbol {
     font-weight: 600;

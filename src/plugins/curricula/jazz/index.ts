@@ -1,10 +1,10 @@
 /**
  * The jazz track from the curriculum research (docs/research): 28 lessons in
- * 7 stages, from a swing vamp to Coltrane changes. Summaries are our own words;
+ * 7 stages, from a swing vamp to Coltrane changes, plus a stage on playing outside. Summaries are our own words;
  * tunes are generic forms with chord changes we entered, never melodies.
  */
 import type { CurriculumPlugIn } from '../../../core/plugin';
-import type { Lesson } from '../../../core/model';
+import type { HarmonyWhat, Lesson, LessonLink } from '../../../core/model';
 import {
   ALL_KEYS,
   FOUR_FRET,
@@ -41,6 +41,32 @@ const jazzBlues = prog(
   'Jazz blues',
   'I7:4 IV7:4 I7:4 v7:2 I7:2 IV7:4 #iv°7:4 I7:4 V7/ii:4 ii7:4 V7:4 I7:2 V7/ii:2 ii7:2 V7:2',
 );
+
+/** Eight bars on one minor chord: four at home, two outside, two back home. */
+const outside = (id: string, title: string, scale: string, home = 'dorian'): HarmonyWhat => ({
+  kind: 'progression',
+  id: `outside-${id}`,
+  title,
+  mode: 'minor',
+  scale: home,
+  steps: [
+    { fn: 'i7', beats: 16, scale: home },
+    { fn: 'i7', beats: 8, scale, outside: true },
+    { fn: 'i7', beats: 8, scale: home },
+  ],
+});
+const outsidePools = {
+  'harmony.key': keys(ALL_KEYS),
+  backing: backing('chords'),
+  targets: pool([targets('♭3 and 5, to come home to', ['3', '5'])]),
+  'guitar.frets': POSITIONS,
+  ...feel({ genre: 'funk', tempo: 90 }),
+};
+const outsideVideo: LessonLink = {
+  kind: 'watch',
+  label: "Jeffery Marshall's Guitar Club – Secrets Of Playing Outside Guitar Lines",
+  url: 'https://www.youtube.com/watch?v=xwF8ZIuB2c8',
+};
 
 const lessons: Lesson[] = [
   // Stage 1: time, the blues and modal vamps
@@ -1220,6 +1246,120 @@ const lessons: Lesson[] = [
           voicing: pool([play('Drop-2'), play('Triads')]),
           'guitar.strings': stringsInOrder([1, 2, 3, 4], [2, 3, 4, 5]),
           ...feel({ genre: 'ballad', tempo: [60, 80], swing: 0.7 }),
+        },
+      },
+    ],
+  },
+  // Stage 8: playing outside
+  {
+    id: 'j29',
+    links: [outsideVideo, { kind: 'listen', label: 'McCoy Tyner – Passion Dance' }],
+    steps: [
+      'The band stays on one minor chord for the whole drill. Only your scale changes: four bars at home, two outside, two back home.',
+      'In the first four bars, play one short, simple phrase in the minor pentatonic.',
+      'When the fretboard changes, play the same phrase with the same fingering in the shifted pentatonic.',
+      'On beat 1 of bar 7, land on the ♭3 or 5 of the chord, and finish the phrase at home.',
+    ],
+    focus: [
+      'Keep the rhythm and shape of the phrase the same, so the shift sounds meant.',
+      'For the pentatonic on the ♭6, the chord’s ♭3 is in both scales: use it as your way out and back.',
+      'The landing matters more than the outside notes.',
+    ],
+    title: 'J29 Playing outside: sidestepping',
+    summary:
+      'Over one minor chord, move a pentatonic phrase a half step up, a half step down, or to the ♭6, then bring it home.',
+    formats: [
+      {
+        pools: {
+          'harmony.what': pool(
+            [
+              outside('up', 'Out: sidestep up', 'minor-pentatonic@b2', 'minor-pentatonic'),
+              outside('down', 'Out: sidestep down', 'minor-pentatonic@7', 'minor-pentatonic'),
+              outside('b6', 'Out: pentatonic on the ♭6', 'minor-pentatonic@b6', 'minor-pentatonic'),
+            ],
+            'in order',
+          ),
+          ...outsidePools,
+        },
+      },
+    ],
+  },
+  {
+    id: 'j30',
+    links: [
+      outsideVideo,
+      {
+        kind: 'watch',
+        label: 'Implying the V over a static minor chord',
+        query: 'superimpose V7 altered over static minor chord jazz guitar lesson',
+      },
+    ],
+    steps: [
+      'The band stays on one minor chord: four bars at home, two outside, two back home.',
+      'In bars 5 and 6, play as if the band had gone to the V7, using the scale shown.',
+      'On beat 1 of bar 7, resolve to the ♭3 or 5, usually by a half step.',
+      'Compare the two scales: harmonic minor is the gentle version, altered is the tense one.',
+    ],
+    focus: [
+      'Hear the V7 in your head, although nobody plays it.',
+      'The major 7th of the key: it pulls up into the root.',
+    ],
+    title: 'J30 Playing outside: implying the V',
+    summary:
+      'Over one minor chord, play a V7 that the band isn’t playing, with harmonic minor or the altered scale from the 5th, then resolve it.',
+    formats: [
+      {
+        pools: {
+          'harmony.what': pool(
+            [
+              outside('harmonic-minor', 'Out: harmonic minor', 'harmonic-minor'),
+              outside('altered-5', 'Out: altered from the 5th', 'altered@5'),
+            ],
+            'in order',
+          ),
+          ...outsidePools,
+        },
+      },
+    ],
+  },
+  {
+    id: 'j31',
+    links: [
+      outsideVideo,
+      {
+        kind: 'watch',
+        label: 'Diminished and whole-tone patterns',
+        query: 'diminished whole tone scale patterns outside playing jazz guitar lesson',
+      },
+    ],
+    steps: [
+      'The band stays on one minor chord: four bars at home, two outside, two back home.',
+      'In bars 5 and 6, take a pattern of three or four notes and repeat it through the scale shown.',
+      'Diminished patterns repeat every three frets, and whole-tone patterns every two.',
+      'Stop the pattern on beat 1 of bar 7, on the ♭3 or 5.',
+      'In some rounds, stay home for all eight bars, so that going outside stays a surprise.',
+    ],
+    focus: [
+      'A clear pattern lets the listener follow you, however far out the notes are.',
+      'How much tension each scale adds, and when you would want it.',
+    ],
+    title: 'J31 Playing outside: symmetrical and altered colours',
+    summary:
+      'Over one minor chord, run short patterns through whole-tone, diminished and altered scales, then land back home.',
+    formats: [
+      {
+        pools: {
+          'harmony.what': pool(
+            [
+              outside('whole-tone', 'Out: whole tone', 'whole-tone'),
+              outside('whole-half', 'Out: whole-half diminished', 'whole-half'),
+              outside('half-whole', 'Out: half-whole diminished', 'half-whole'),
+              outside('half-whole-5', 'Out: half-whole diminished from the 5th', 'half-whole@5'),
+              outside('altered-1', 'Out: altered from the root', 'altered'),
+            ],
+            'shuffle',
+          ),
+          ...outsidePools,
         },
       },
     ],

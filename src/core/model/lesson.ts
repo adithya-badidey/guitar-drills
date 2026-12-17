@@ -16,6 +16,8 @@ export type LessonLink =
   | { readonly kind: 'listen'; readonly label: string }
   /** video lessons on the topic, found by a search */
   | { readonly kind: 'watch'; readonly label: string; readonly query: string }
+  /** one particular video that a lesson is based on */
+  | { readonly kind: 'watch'; readonly label: string; readonly url: string }
   | { readonly kind: 'read'; readonly label: string; readonly url: string };
 
 export interface Lesson {
