@@ -34,6 +34,8 @@ export function chordSound({ engine, channel, events, settings }: SoundContext<C
   let comp: string | null = null;
   let grid = 4;
   let playing = true;
+  /** a held chord the band's stop cut short, or hid: it sounds again when the band is back */
+  let owed = false;
 
   const hit = (at: number, length: number, v: number) => {
     if (!chord) return;
@@ -64,15 +66,25 @@ export function chordSound({ engine, channel, events, settings }: SoundContext<C
       bar = e;
       const pattern = settings().style === 'comp' ? COMP[e.data.genre] : undefined;
       grid = pattern?.grid ?? 4;
+      if (e.data.resting) {
+        engine.cancelAfter(channel, e.at);
+        owed = true;
+      }
       comp = pattern ? e.data.meter.groups.map((g) => pattern.cells[g as 2 | 3]).join('') : null;
     }),
     events.ahead(['chord'], (e) => {
       chord = e;
-      if (!playing) return;
+      if (!playing || bar?.data.resting) return;
+      owed = false;
       if (!comp) hit(e.at, (e.duration ?? 2) - 0.05, 0.8);
     }),
     events.ahead(['beat'], (e) => {
-      if (!comp || !bar || !chord || !playing) return;
+      if (!bar || !chord || !playing || bar.data.resting) return;
+      if (!comp) {
+        if (owed) hit(e.at, chord.at + (chord.duration ?? 2) - e.at - 0.05, 0.8);
+        owed = false;
+        return;
+      }
       const beatLength = e.duration ?? 0.5;
       const start = (e.data.number - 1) * grid;
       for (let step = 0; step < grid; step++) {
@@ -89,6 +101,7 @@ export function chordSound({ engine, channel, events, settings }: SoundContext<C
     }),
     events.ahead(['drill'], (e) => {
       chord = null;
+      owed = false;
       playing = e.data.view.backing.includes('chords');
     }),
   ];

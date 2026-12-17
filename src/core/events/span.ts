@@ -88,6 +88,8 @@ export type ControllerEvent =
         readonly tempo: number;
         readonly swing: Swing;
         readonly genre: Genre;
+        /** the band is silent in this bar, so you keep time alone */
+        readonly resting: boolean;
       }
     >
   | Span<

@@ -102,7 +102,7 @@ export function drumSound({ engine, channel, events, settings }: SoundContext<Dr
       crashOn = null;
     }),
     events.ahead(['beat'], (e) => {
-      if (!bar || !pattern) return;
+      if (!bar || !pattern || bar.data.resting) return;
       const beats = bar.data.meter.beats;
       const beatLength = e.duration ?? 60 / bar.data.tempo;
       const fill = settings().fills && bar.data.number % 8 === 0 && e.data.number === beats;

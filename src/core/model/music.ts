@@ -93,6 +93,16 @@ export interface Swing {
   readonly unit: 8 | 16;
 }
 
+/** How long the band plays, then how long it stops, in bars, over and over. `rest: 0`: it never stops. */
+export interface BandGap {
+  readonly play: number;
+  readonly rest: number;
+}
+
+/** Whether the band is silent in a bar (counted from 1 in each drill). */
+export const restsIn = (gap: BandGap | undefined, bar: number): boolean =>
+  !!gap && gap.rest > 0 && (bar - 1) % (gap.play + gap.rest) >= gap.play;
+
 export type Backing = 'drone' | 'chords' | 'chords and drone' | 'none';
 
 export const DRILL_PARTS = [
@@ -107,6 +117,7 @@ export const DRILL_PARTS = [
   'rhythm.meter',
   'rhythm.genre',
   'rhythm.swing',
+  'rhythm.gap',
 ] as const;
 
 export type CorePartPath = (typeof DRILL_PARTS)[number];

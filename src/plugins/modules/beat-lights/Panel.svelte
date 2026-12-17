@@ -6,15 +6,22 @@
   let groups = $state<number[]>([2, 2]);
   let current = $state(0);
   let bar = $state(0);
+  let resting = $state(false);
 
   $effect(() => {
     const offs = [
       source.onTime(['bar'], (e) => {
         groups = [...e.data.meter.groups];
         bar = e.data.number;
+        resting = e.data.resting;
       }),
       source.onTime(['beat'], (e) => (current = e.data.number)),
-      source.onTime(['cancel'], () => (current = 0)),
+      // A count-in can follow a silent bar.
+      source.onTime(['count'], () => (resting = false)),
+      source.onTime(['cancel'], () => {
+        current = 0;
+        resting = false;
+      }),
     ];
     return () => offs.forEach((off) => off());
   });
@@ -22,19 +29,38 @@
   const starts = $derived(groups.map((_, i) => groups.slice(0, i).reduce((a, b) => a + b, 0)));
 </script>
 
-<div class="lights" role="img" aria-label={current ? `Beat ${current}, bar ${bar}` : 'Stopped'}>
+<div
+  class="lights"
+  role="img"
+  aria-label={resting
+    ? 'The band has stopped: keep time'
+    : current
+      ? `Beat ${current}, bar ${bar}`
+      : 'Stopped'}
+>
   {#each groups as size, g (g)}
     <div class="group">
       {#each { length: size } as _, i (i)}
         {@const n = starts[g]! + i + 1}
-        <span class="light" class:on={n === current} class:down={n === 1} class:start={i === 0}
+        <span
+          class="light"
+          class:on={n === current && !resting}
+          class:down={n === 1}
+          class:start={i === 0}
         ></span>
       {/each}
     </div>
   {/each}
 </div>
+<!-- Dark in the gap: the lights would keep time for you. -->
+{#if resting}<p class="resting" aria-hidden="true">Band out: keep time</p>{/if}
 
 <style>
+  .resting {
+    margin: 0;
+    text-align: center;
+    color: var(--muted);
+  }
   .lights {
     display: flex;
     gap: 0.9rem;

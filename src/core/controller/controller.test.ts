@@ -538,4 +538,17 @@ describe('progressions (FR-12, FR-13)', () => {
     const chord = r.of('chord').filter((c) => c.at > resumed)[0]!;
     expect(chord.data.chord.numeral).toBe('vi7');
   });
+
+  it('marks the bars the band rests in, counted from each drill’s bar 1', () => {
+    const r = rig({ drillLength: null });
+    r.controller.pool('rhythm.gap', { options: [{ play: 3, rest: 1 }], order: 'random' });
+    r.controller.transport('deal');
+    r.controller.transport('start');
+    r.run(30);
+    const bars = r.log.flatMap(({ event: e }) => (e.type === 'bar' ? [e.data] : []));
+    expect(bars.length).toBeGreaterThan(8);
+    for (const b of bars) expect(b.resting).toBe(b.number % 4 === 0);
+    // The beats still come, so the timeline never changes.
+    expect(r.log.some(({ event: e }) => e.type === 'beat' && e.data.bar === 4)).toBe(true);
+  });
 });
