@@ -3,7 +3,7 @@ title: "Guitar Drills: software design"
 status: accepted           # draft | in-review | accepted | superseded
 mode: design             # design | review | as-built
 scope: "Whole system (new design)"
-version: 1.5.0
+version: 1.6.0
 authors: [Adithya B, Claude]
 reviewers: [Adithya B]
 created: 2026-11-29
@@ -66,6 +66,7 @@ changelog:
   - { version: 1.3.0, date: 2026-11-30, change: "Reset goes back to the start of the same drill and keeps playing; New drill renamed Next drill (FR-6, FR-10, Section 6.1)" }
   - { version: 1.4.0, date: 2026-11-30, change: "As built: an optional count-in on Start and on Reset while playing" }
   - { version: 1.5.0, date: 2026-11-30, change: "Count-in between drills (an option, on by default); the count-down beeps are now a Cues option, off by default (FR-30)" }
+  - { version: 1.6.0, date: 2026-12-17, change: "As built: the band can stop for some bars (`rhythm.gap`); J1 uses it" }
   - { version: 0.4.0, date: 2026-11-30, change: "Goals and requirements merged into Section 2, with requirements nested under each goal; new goal G-8 Musical context; later sections renumbered" }
   - { version: 0.4.1, date: 2026-11-30, change: "G-2 retired; FR-16 lookahead explained; control surface (FR-34) and lesson defaults (FR-33) added; Q-9 to Q-14 resolved" }
   - { version: 0.4.2, date: 2026-11-30, change: "Control surface panels arrangeable; presentations added (FR-35); Q-15 and Q-16 resolved" }
@@ -1651,6 +1652,7 @@ Where the code differs from Sections 4 and 5, and why. Each is small, and each f
 - **The audio engine offers voices, not nodes.** Modules ask for a `tone` or `noise` with an envelope and filter, which lets the fake engine record every sound for timing tests.
 - **A lesson can have a length.** `Lesson.drills` says how many drills it lasts; without it, drills keep coming as before. Each new drill (dealt by the timer or by hand once you have started) is a step; changing a part of the current drill is not. After the last drill's time is up, the lesson ends at a bar line, after a whole pass through the progression. The transport goes back to ready and says the lesson is complete, and the lesson's first drill is dealt again, so Start goes through it once more. The drill span carries `step` and `steps` for "Drill 4 of 6", and the state carries `progress`. J4 uses it: six drills, each key once with the long vamp and once with the short one.
 - **A count-in, as an option.** The Practice panel's Count-in (none, 1 bar or 2 bars) sends `count` spans before bar 1, at the drill's tempo and meter, when you press Start, or Reset while playing. Unless you switch off 'Count in between drills too', it also comes before each new drill that starts while the music plays: the band stops at the drill's boundary, the click counts in, and the new drill starts at bar 1 with its full time. The click module always plays them, whatever its own settings; nothing else does. The drill timer starts at bar 1. Pausing during the count-in cancels the rest of it. There is no count-in when musical time is off, or when the music is already running (musical time "always").
+- **The band can stop.** A new part, `rhythm.gap` ("Band stops" in the Rhythm panel), says how many bars the band plays and how many it then rests, counted from each drill's bar 1. It is the first piece of the pass plan. The controller still sends every bar and beat, and marks the silent bars with `resting`; every sound module (the click included) keeps quiet in them, and the beat lights go dark, so nothing keeps time for you. J1 uses three bars on, one off.
 - **Q-57 (pins on a lesson change), provisionally:** pins are kept where their value fits the new lesson's pools. It lives in one function, `carryPins`, for user testing to settle.
 - **Not done yet:** the manual listening check in M3 needs ears.
 

@@ -1,6 +1,7 @@
 import {
   GENRES,
   meter,
+  type BandGap,
   type HarmonyWhat,
   type Meter,
   type Swing,
@@ -33,6 +34,18 @@ export const describeMeter = (m: Meter): string =>
   m.groups.length > 1 ? `${m.beats} (${m.groups.join('+')})` : `${m.beats}`;
 export const describeSwing = (s: Swing): string =>
   s.amount <= 0.5 ? 'Straight' : `${Math.round(s.amount * 100)}% on ${s.unit}ths`;
+
+const bars = (n: number) => `${n} ${n === 1 ? 'bar' : 'bars'}`;
+export const describeGap = (g: BandGap): string =>
+  g.rest ? `Plays ${bars(g.play)}, stops for ${g.rest}` : 'Never';
+
+const GAPS: BandGap[] = [
+  { play: 1, rest: 0 },
+  { play: 3, rest: 1 },
+  { play: 7, rest: 1 },
+  { play: 2, rest: 2 },
+  { play: 4, rest: 4 },
+];
 
 export const NO_TARGETS: Targets = { label: 'None', degrees: [] };
 export const SINGLE_LINE: Voicing = { label: 'Single line' };
@@ -168,6 +181,13 @@ export const CORE_PARTS: readonly PartDefinition[] = [
     defaultPool: { options: [{ amount: 0.5, unit: 8 }], order: 'random' },
     options: SWINGS,
     describe: (v) => describeSwing(v as Swing),
+  },
+  {
+    path: 'rhythm.gap',
+    label: 'Band stops',
+    defaultPool: { options: [GAPS[0]], order: 'random' },
+    options: GAPS,
+    describe: (v) => describeGap(v as BandGap),
   },
 ];
 

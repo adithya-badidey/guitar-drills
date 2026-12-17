@@ -18,7 +18,9 @@ import {
   deal,
   inPool,
   isRange,
+  restsIn,
   validateLesson,
+  type BandGap,
   type Deck,
   type Drill,
   type HarmonyWhat,
@@ -541,6 +543,7 @@ export function createController(options: ControllerOptions): Controller {
               tempo: tempo(),
               swing: drill.values['rhythm.swing'] as Swing,
               genre: String(drill.values['rhythm.genre'] ?? 'none'),
+              resting: restsIn(drill.values['rhythm.gap'] as BandGap | undefined, music.bar),
             },
           });
         }

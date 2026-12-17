@@ -46,7 +46,7 @@ export function droneSound({ engine, channel, events, settings }: SoundContext<D
       view = e.data.view;
     }),
     events.ahead(['bar'], (e) => {
-      if (!view || !view.backing.includes('drone')) {
+      if (!view || !view.backing.includes('drone') || e.data.resting) {
         if (sounding) stop(e.at);
         return;
       }

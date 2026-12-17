@@ -41,7 +41,7 @@ export function bassSound({ engine, channel, events }: SoundContext<Record<strin
       const pattern = LINES[e.data.genre];
       grid = pattern?.grid ?? 4;
       line =
-        pattern && playing
+        pattern && playing && !e.data.resting
           ? e.data.meter.groups.map((g) => pattern.cells[g as 2 | 3]).join('')
           : null;
     }),

@@ -1,6 +1,6 @@
 import type { ChordView, DrillView } from '../events';
 import { template } from './progressions';
-import type { Drill, HarmonyWhat, Meter, Targets } from '../model';
+import type { BandGap, Drill, HarmonyWhat, Meter, Targets } from '../model';
 import type { PartDefinition } from '../plugin';
 import {
   degreeInterval,
@@ -79,6 +79,8 @@ export function viewOf(drill: Drill, parts: readonly PartDefinition[]): DrillVie
       (p) =>
         !p.path.startsWith('harmony.') &&
         p.path !== 'backing' &&
+        // Only worth showing when the band does stop.
+        !(p.path === 'rhythm.gap' && !(drill.values[p.path] as BandGap | undefined)?.rest) &&
         drill.values[p.path] !== undefined,
     )
     .map((p) => ({ label: p.label, value: p.describe(drill.values[p.path]) }));

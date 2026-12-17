@@ -12,11 +12,14 @@ export interface ClickSettings {
 
 export function clickSound({ engine, channel, events, settings }: SoundContext<ClickSettings>) {
   let swing: Swing = { amount: 0.5, unit: 8 };
+  let resting = false;
   const offBeats = [
     events.ahead(['bar'], (e) => {
+      resting = e.data.resting;
       swing = e.data.swing;
     }),
     events.ahead(['beat'], (e) => {
+      if (resting) return;
       const s = settings();
       const length = e.duration ?? 0.5;
       if (!s.twoAndFour || e.data.number % 2 === 0) {

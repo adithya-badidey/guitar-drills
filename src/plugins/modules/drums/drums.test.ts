@@ -7,7 +7,7 @@ import { drumSound } from './index';
 /** A few bars of bar and beat events, as the controller sends them. */
 export function bars(
   count: number,
-  opts: { tempo?: number; meter?: Meter; genre?: string; swing?: number } = {},
+  opts: { tempo?: number; meter?: Meter; genre?: string; swing?: number; restIn?: number } = {},
 ): ControllerEvent[] {
   const tempo = opts.tempo ?? 90;
   const m = opts.meter ?? meter(4);
@@ -25,6 +25,7 @@ export function bars(
         tempo,
         swing: { amount: opts.swing ?? 0.5, unit: 8 },
         genre: opts.genre ?? 'rock',
+        resting: b === opts.restIn,
       },
     });
     for (let n = 1; n <= m.beats; n++) {
@@ -72,6 +73,13 @@ describe('drums (FR-25, QR-1)', () => {
 
   it('keeps quiet for a genre it does not know (FR-36)', () => {
     expect(play(bars(2, { genre: 'polka' }))).toEqual([]);
+  });
+
+  it('is silent in a bar the band rests in, and back on the next beat 1', () => {
+    const at = play(bars(3, { restIn: 2 })).map((s) => s.spec.at);
+    const bar = (4 * 60) / 90;
+    expect(at.some((t) => t > 1 + bar - 0.001 && t < 1 + 2 * bar - 0.001)).toBe(false);
+    expect(at.some((t) => Math.abs(t - (1 + 2 * bar)) < 0.001)).toBe(true);
   });
 
   it('swings the off-beat 8ths', () => {
