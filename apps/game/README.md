@@ -1,12 +1,11 @@
-# Chord Runner
+# Staff Sergeant
 
-A 16-bit style platform game you play with a guitar. A band swings through a ii–V–I, and every chord change is a jump. The note you land on picks your road:
+A 16-bit style run-and-gun that teaches you to read sheet music on guitar. The Ink has drained the colour out of twelve places. Each one is a piece of sheet music, and every note you read brings some colour back.
 
-- **3rd or 7th:** the high, golden road
-- **root or 5th:** the middle road
-- **anything else, or nothing in time:** the valley
-
-Between landings, improvise: notes in the key earn coins, and your solo is drawn in the sky.
+- **The battle is the page.** Each note is an enemy straight below it: as high as it's written, and as big as it is long. Eighths fly, quarters march, half notes carry shields, whole notes are tanks. On a rest, you duck.
+- **Reading well builds the music.** Notes in a row add bass, drums and melody to the band, and shots to your weapon.
+- **Fresh pages** are new music at a level's difficulty, never the same twice, with more of the notes you miss. That's where reading is really practised, because you can't play them from memory.
+- **Speeds:** _Walk_ waits for you, _Slow_ and _Full_ have a band, _Listen_ plays the page.
 
 ## Play
 
@@ -15,16 +14,15 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5180 in Chrome or Firefox and allow MIDI. Made for a Fishman TriplePlay, which sends each string on its own channel. Without a guitar, the keys A to K are a piano (W, E, T, Y and U are the sharps).
+Open http://localhost:5180 in Chrome or Firefox and allow MIDI. Made for a Fishman TriplePlay, which sends each string on its own channel. Without a guitar, the keys A to K are a piano (W, E, T, Y and U are the sharps); Z and X move it down and up an octave.
 
-Run **Set my timing** once, so the game allows for the pickup's delay. **Guitar sound** opens the synth: presets, waves and knobs you can turn while you play. Add `?laps=2` to the address for a short level.
+Run **Timing** once, so the game allows for the pickup's delay. **Sound** is a synth for your guitar, with presets and knobs.
 
 ## Code
 
-- `src/game`: the level (`chart.ts`), the rules (`run.ts`) and how it's drawn (`level.ts`)
-- `src/input`: MIDI guitar and keyboard
+- `src/score`: sheet music as text (`notation.ts`), the levels, fresh pages, judging what you play (`reader.ts`) and progress
+- `src/gfx`: engraving (`sheet.ts`), the places (`world.ts`), the battle (`stage.ts`), sprites and font, all drawn in code
 - `src/audio`: the synth and the band
-- `src/gfx`: font, sprites and scenery, all drawn in code
-- `src/theory`: copied from guitar-drills `src/core/theory`
+- `src/input`: MIDI guitar and keyboard
 
 `npm test` runs the tests; `npm run build` makes a static site in `dist`.

@@ -144,29 +144,26 @@ export class Synth {
   }
 
   // --- Effects, each easy to tell apart without looking ---
-  high(at: number, midi: number, streak: number): void {
-    [0, 7, 12].forEach((up, i) =>
-      this.tone({
-        at: at + i * 0.045,
-        midi: 72 + (midi % 12) + up + (i === 2 && streak >= 3 ? 4 : 0),
-        length: 0.16,
-        gain: 0.07,
-        wave: 'square',
-        cutoff: 4500,
-        echo: 0.5,
-      }),
-    );
+  shot(at: number, power: number): void {
+    this.noise(at, 0.05 + power * 0.015, 0.1, 'bandpass', 2600);
+    this.tone({ at, midi: 76, glideTo: 45, length: 0.08, gain: 0.06, wave: 'square' });
   }
-  mid(at: number): void {
-    this.tone({ at, midi: 67, length: 0.12, gain: 0.07, wave: 'square', cutoff: 2500 });
+  /** `size` is the note's length in beats: longer notes make bigger bangs. */
+  boom(at: number, size: number): void {
+    const v = Math.min(1, 0.4 + size * 0.2);
+    this.noise(at, 0.12 + size * 0.09, 0.16 * v, 'lowpass', 700 + 300 / size, 0.15);
+    this.tone({
+      at,
+      midi: 40,
+      glideTo: 24,
+      length: 0.15 + size * 0.05,
+      gain: 0.2 * v,
+      wave: 'sine',
+    });
   }
   miss(at: number): void {
     this.tone({ at, midi: 48, glideTo: 30, length: 0.28, gain: 0.22, wave: 'triangle' });
     this.noise(at, 0.2, 0.12, 'lowpass', 900);
-  }
-  coin(at: number): void {
-    this.tone({ at, midi: 95, length: 0.05, gain: 0.018, wave: 'square' });
-    this.tone({ at: at + 0.045, midi: 100, length: 0.12, gain: 0.018, wave: 'square', echo: 0.4 });
   }
   blip(): void {
     this.tone({ at: this.ctx.currentTime, midi: 84, length: 0.05, gain: 0.05, wave: 'square' });

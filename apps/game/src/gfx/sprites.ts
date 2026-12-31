@@ -15,6 +15,9 @@ const PALETTE: Record<string, string> = {
   w: '#f8f8f0',
   l: '#58c0a8',
   L: '#a0f0c8',
+  v: '#5c3c88',
+  n: '#8c4058',
+  m: '#8890a8',
 };
 
 const TOP = [
@@ -79,25 +82,54 @@ const LEGS: Record<string, string[]> = {
     '....kkkkkkkk....',
   ],
 };
-const SLIME = [
-  [
-    '....kkkk....',
-    '..kkLLllkk..',
-    '.kLLllllllk.',
-    '.klkllklllk.',
-    'kllkllkllllk',
-    'kllllllllllk',
-    '.kkkkkkkkkk.',
-  ],
-  [
-    '............',
-    '...kkkkkk...',
-    '.kkLLllllkk.',
-    'kLLllllllllk',
-    'kllkllklllllk'.slice(0, 12),
-    'kllllllllllk',
-    '.kkkkkkkkkk.',
-  ],
+/** The Ink: one kind for each length of note. */
+const FLIER = [
+  ['kk......kk', 'kvkkkkkkvk', 'kvvkvvkvvk', '.kvwkkwvk.', '..kvvvvk..', '...kkkk...'],
+  ['..........', '..kkkkkk..', 'kkkvvvvkkk', 'kvvwkkwvvk', 'kkkvvvvkkk', '...kkkk...'],
+];
+const GRUNT = [
+  '...kkkkk...',
+  '..knnnnnk..',
+  '.knnnnnnnk.',
+  '.kkkkkkkkk.',
+  '..kwkvwkk..',
+  '..kvvvvvk..',
+  'kkkkvvvkkk.',
+  'kmmmkvvvvk.',
+  'kkkkvvvvvk.',
+  '..kvvvvvk..',
+  '..kvk.kvk..',
+  '..kkk.kkk..',
+];
+const SHIELD = [
+  '.....kkkkk....',
+  '....knnnnnk...',
+  '...knnnnnnnk..',
+  '.kkkkkkkkkkk..',
+  'kmmmkkwkvwk...',
+  'kmLmkvvvvvk...',
+  'kmLmkkvvvkkk..',
+  'kmLmkvvvvvvk..',
+  'kmLmkvvvvvvk..',
+  'kmmmkvvvvvk...',
+  'kmmmkvvvvvk...',
+  'kmmmkvk.kvk...',
+  '.kkkkkk.kkk...',
+];
+const TANK = [
+  '.........kkkkkk.......',
+  '........knnnnnnk......',
+  '........knwknwknk.....',
+  'kkkkkkkkknnnnnnnk.....',
+  'kmmmmmmmmnnnnnnnkkk...',
+  'kkkkkkkkknnnnnnnnnnk..',
+  '...kkkkkkkkkkkkkkkkkk.',
+  '..kvvvvvvvvvvvvvvvvvvk',
+  '..kvvvvvvvvvvvvvvvvvvk',
+  '.kkkkkkkkkkkkkkkkkkkkk',
+  'kmkkmmkkmmkkmmkkmmkkmk',
+  'kmkkmmkkmmkkmmkkmmkkmk',
+  '.kkkkkkkkkkkkkkkkkkkk.',
 ];
 
 function bake(rows: readonly string[]): HTMLCanvasElement {
@@ -121,13 +153,33 @@ export const HERO_H = TOP.length + 5;
 const hero = Object.fromEntries(
   Object.entries(LEGS).map(([k, legs]) => [k, bake([...TOP, ...legs])]),
 );
-const slime = SLIME.map(bake);
+const foes = {
+  flier: FLIER.map(bake),
+  grunt: [bake(GRUNT)],
+  shield: [bake(SHIELD)],
+  tank: [bake(TANK)],
+};
+export type Foe = keyof typeof foes;
+/** The longer the note, the bigger the enemy. */
+export const foeFor = (beats: number): Foe =>
+  beats < 1 ? 'flier' : beats < 2 ? 'grunt' : beats < 3 ? 'shield' : 'tank';
 
-/** Draws the hero with their feet at y. */
+/** Draws the hero with their feet at y. The guitar is the weapon. */
 export function drawHero(g: CanvasRenderingContext2D, pose: string, x: number, y: number): void {
-  g.drawImage(hero[pose] ?? hero.idle!, Math.round(x - HERO_W / 2), Math.round(y - HERO_H));
+  const left = Math.round(x - HERO_W / 2);
+  const top = Math.round(y - HERO_H);
+  // Ducking: the top half, sunk to the ground.
+  if (pose === 'duck') g.drawImage(hero.idle!, 0, 0, HERO_W, 16, left, top + 6, HERO_W, 16);
+  else g.drawImage(hero[pose] ?? hero.idle!, left, top);
 }
-export function drawSlime(g: CanvasRenderingContext2D, frame: number, x: number, y: number): void {
-  const s = slime[frame % 2]!;
-  g.drawImage(s, Math.round(x), Math.round(y - s.height));
+/** Draws an enemy standing at y, centred on x. */
+export function drawFoe(
+  g: CanvasRenderingContext2D,
+  foe: Foe,
+  x: number,
+  y: number,
+  frame: number,
+): void {
+  const s = foes[foe][frame % foes[foe].length]!;
+  g.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height));
 }

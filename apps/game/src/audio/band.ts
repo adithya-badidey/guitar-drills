@@ -1,74 +1,98 @@
-/** The backing band: a slow swing with walking bass, scheduled a little ahead of the clock. */
-import { segmentAt, type Chart } from '../game/chart';
+/**
+ * The backing: scheduled a little ahead of the clock. It starts bare and grows with your
+ * streak, so reading well is what builds the music.
+ */
+import type { Score, Triad } from '../score/notation';
 import type { Synth } from './synth';
 
 const AHEAD = 0.2;
-const SWING = 2 / 3;
-export const COUNT_IN = 4;
-
 const bassNote = (pc: number) => 28 + ((pc - 4 + 12) % 12);
-const keysNote = (pc: number) => 55 + ((pc - 7 + 12) % 12);
+const keysNote = (pc: number) => 48 + ((pc + 12) % 12);
 
 export class Band {
-  private next = -COUNT_IN;
+  /** in half beats (eighth notes) */
+  private next: number;
+  /** quarter notes counted before the music starts */
+  readonly countIn: number;
 
-  /** `zero` is the audio time of beat 0. */
+  /** `zero` is the audio time of beat 0, and `spb` seconds to a quarter note. */
   constructor(
     private readonly synth: Synth,
-    private readonly chart: Chart,
+    private readonly score: Score,
+    readonly spb: number,
     readonly zero: number,
-  ) {}
-
-  get spb(): number {
-    return 60 / this.chart.tempo;
+    private readonly streak: () => number,
+  ) {
+    this.countIn = Band.countIn(score);
+    this.next = -this.countIn * 2;
+  }
+  static countIn({ meter }: Score): number {
+    return meter.bar === 3 && meter.pulse === 1.5 ? 6 : meter.bar;
   }
 
   tick(): void {
     const until = this.synth.ctx.currentTime + AHEAD;
-    while (this.next <= this.chart.beats && this.zero + this.next * this.spb < until)
-      this.beat(this.next++);
+    while (this.next <= this.score.beats * 2 && this.zero + (this.next / 2) * this.spb < until)
+      this.step(this.next++ / 2);
   }
 
-  private beat(b: number): void {
-    const { synth, chart, spb } = this;
-    const at = this.zero + b * spb;
-    if (b < 0) {
-      synth.stick(at, b === -COUNT_IN);
+  private chordAt(beat: number): Triad {
+    const { bar } = this.score.meter;
+    const n = Math.min(this.score.bars - 1, Math.floor(beat / bar));
+    const chords = this.score.chords[n]!;
+    return chords[
+      Math.min(chords.length - 1, Math.floor(((beat - n * bar) / bar) * chords.length))
+    ]!;
+  }
+
+  private step(beat: number): void {
+    const { synth, score, spb } = this;
+    const { bar, pulse } = score.meter;
+    const at = this.zero + beat * spb;
+    const onPulse = Number.isInteger(beat / pulse);
+    if (beat < 0) {
+      if (onPulse) synth.stick(at, beat === -this.countIn);
       return;
     }
-    if (b === chart.beats) {
-      const last = chart.segments.at(-1)!;
+    const inBar = beat % bar;
+    const chord = this.chordAt(Math.min(beat, score.beats - 0.01));
+    if (beat === score.beats) {
       synth.kick(at);
-      synth.ride(at, 1.6);
-      synth.bass(at, bassNote(last.root), 1.8);
-      for (const pc of [...last.guide, ...last.plain]) synth.keys(at, keysNote(pc), 2.4, 1.2);
+      synth.ride(at, 1.4);
+      synth.bass(at, bassNote(chord.root), 1.4);
       return;
     }
-    const s = segmentAt(chart, b);
-    const inBar = b % 4;
-    const inSegment = b - s.beat;
-    // Ride "ding, ding-a", hi-hat on 2 and 4, a light kick on 1 and 3.
-    synth.ride(at, inBar % 2 ? 1 : 0.8);
-    if (inBar % 2) {
-      synth.ride(at + SWING * spb, 0.7);
-      synth.hat(at);
-    } else synth.kick(at, inBar === 0 ? 0.6 : 0.35);
-    if (inBar === 3 && b % 16 === 15) synth.brush(at + SWING * spb, 1);
-
-    // Bass walks root, 3rd, 5th, then a half step into the next root.
-    const root = bassNote(s.root);
-    const third = root + ((s.guide[0]! - s.root + 12) % 12);
-    const following = chart.segments[s.index + 1] ?? s;
-    const left = s.beats - inSegment;
-    const walk =
-      left === 1
-        ? bassNote(following.root) - 1
-        : [root, third, root + 7, root + 12][inSegment % 4]!;
-    synth.bass(at, walk, spb * 0.92);
-
-    // Soft chords, off the landing beat, so your note is the one you hear there.
-    if (inBar === 1)
-      for (const pc of [...s.guide, s.plain[1]!])
-        synth.keys(at + SWING * spb, keysNote(pc), spb * 1.3);
+    const chords = score.chords[Math.floor(beat / bar)]!.length;
+    const change = inBar % (bar / chords) === 0;
+    if (onPulse) synth.hat(at, inBar === 0 ? 1 : 0.6);
+    if (change)
+      for (const pc of [chord.root, chord.third, chord.fifth])
+        synth.keys(at, keysNote(pc), (spb * bar) / chords, 0.9);
+    const streak = this.streak();
+    if (streak >= 4) {
+      if (change) synth.bass(at, bassNote(chord.root), spb * pulse * 0.9);
+      else if (bar === 4 ? inBar === 2 : pulse === 1.5 && inBar === 1.5)
+        synth.bass(at, bassNote(chord.fifth), spb * pulse * 0.9);
+      else if (bar === 4 && inBar === 3.5) synth.bass(at, bassNote(chord.root), spb * 0.4);
+    }
+    if (streak >= 8) {
+      const back =
+        bar === 4 ? inBar % 2 === 1 : pulse === 1.5 ? inBar === 1.5 : inBar > 0 && onPulse;
+      if (back) synth.brush(at, bar === 3 && pulse === 1 ? 0.7 : 1.3);
+      else if (onPulse) synth.kick(at, inBar === 0 ? 0.6 : 0.4);
+    }
+    if (streak >= 16) {
+      if (!onPulse) synth.hat(at, 0.5);
+      const notes = [chord.root, chord.fifth, chord.third, chord.fifth];
+      synth.tone({
+        at,
+        midi: keysNote(notes[Math.round(inBar * 2) % 4]!) + 24,
+        length: spb * 0.4,
+        gain: 0.022,
+        wave: 'square',
+        cutoff: 2400,
+        echo: 0.4,
+      });
+    }
   }
 }

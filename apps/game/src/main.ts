@@ -1,14 +1,38 @@
-import { Band, COUNT_IN } from './audio/band';
+import { Band } from './audio/band';
 import { KNOBS, presetOf, PRESETS, randomPatch, readPatch, WAVES, type Patch } from './audio/patch';
 import { Synth, type LeadVoice } from './audio/synth';
-import { buildChart, segmentAt, type Chart } from './game/chart';
-import { LevelView } from './game/level';
-import { PASSING, Run, toneOn, type Tone } from './game/run';
 import { drawText } from './gfx/font';
+import { drawNote, drawStaff, INK, PAPER } from './gfx/sheet';
 import { drawHero } from './gfx/sprites';
-import { drawIsland, drawScenery, drawValley, H, W } from './gfx/scenery';
+import { Stage, type StageText } from './gfx/stage';
+import { drawPostcard, drawWorld, FLOOR, H, W, WORLD_H } from './gfx/world';
 import { Guitar, keyNote } from './input/input';
 import { CONNECTED, type Gesture, type Move, type Pick } from './input/strings';
+import { freshPage } from './score/fresh';
+import { LEVELS, type Level } from './score/levels';
+import {
+  homeOf,
+  parsePitch,
+  parseScore,
+  placeText,
+  type Pitch,
+  type Score,
+} from './score/notation';
+import {
+  finish,
+  levelOf,
+  mastery,
+  need,
+  newProgress,
+  RATE,
+  remember,
+  starsFor,
+  type Speed,
+} from './score/progress';
+import { Reader } from './score/reader';
+
+/** How long a slide or bend must rest on a pitch to count as a note, in seconds. */
+const PASSING = 0.13;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#screen')!;
 const g = canvas.getContext('2d')!;
@@ -23,12 +47,10 @@ addEventListener('resize', fit);
 fit();
 
 // --- Settings -------------------------------------------------------------
-const KEYS = ['C', 'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'B', 'E', 'A', 'D', 'G'];
 const BEND_RANGES = [2, 3, 5, 7, 12, 24];
-const TEMPOS = [60, 72, 84, 96, 112, 130];
+const SPEEDS = ['walk', 'slow', 'full', 'listen'] as const;
+type Choice = (typeof SPEEDS)[number];
 const settings = {
-  key: 'C',
-  tempo: 72,
   /** play your guitar's notes through the game's synth too */
   guitarSound: false,
   /** how late the guitar's notes arrive, in seconds, from the timing check */
@@ -36,7 +58,10 @@ const settings = {
   /** the pickup's Bend Range setting, in semitones */
   bendRange: 2,
   patch: readPatch(undefined),
-  best: {} as Record<string, number>,
+  speed: 'walk' as Speed,
+  progress: newProgress(),
+  /** the level last chosen */
+  at: 0,
 };
 try {
   const saved = JSON.parse(localStorage.getItem('chord-runner') ?? '{}') as Partial<
@@ -44,8 +69,9 @@ try {
   >;
   Object.assign(settings, saved);
   settings.patch = readPatch(settings.patch);
-  if (!KEYS.includes(settings.key)) settings.key = 'C';
-  if (!TEMPOS.includes(settings.tempo)) settings.tempo = 72;
+  settings.progress = { ...newProgress(), ...settings.progress };
+  if (!(settings.speed in RATE)) settings.speed = 'walk';
+  if (!LEVELS[settings.at]) settings.at = 0;
 } catch {
   // Unreadable settings: keep the defaults.
 }
@@ -58,8 +84,7 @@ const save = () => {
 };
 const cycle = <T>(list: readonly T[], value: T, by: number): T =>
   list[(list.indexOf(value) + by + list.length) % list.length]!;
-const keyName = (k: string) => k.replace(/b$/, '♭');
-const bestKey = () => `${settings.key}-${settings.tempo}`;
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 // --- Sound and guitar -----------------------------------------------------
 let synth: Synth | null = null;
@@ -84,62 +109,130 @@ function heardAt(n: { time: number; from: 'guitar' | 'keys' }): number {
 }
 
 // --- Screens --------------------------------------------------------------
-type Summary = ReturnType<Run['summary']>;
+interface Play {
+  name: 'play';
+  level: Level;
+  score: Score;
+  page: boolean;
+  choice: Choice;
+  reader: Reader;
+  stage: Stage;
+  /** seconds to a quarter note */
+  spb: number;
+  /** none until you start */
+  band: Band | null;
+  started: boolean;
+  /** where the page is, in quarter notes; only walking sets it directly */
+  pos: number;
+  /** when the page began waiting for this note, by the audio clock */
+  since: number;
+  last: number;
+  line: string;
+  paused: boolean;
+  /** how far Listen has played */
+  heard: number;
+}
+interface Results {
+  name: 'results';
+  level: Level;
+  page: boolean;
+  speed: Speed;
+  reader: Reader;
+  percent: number;
+  stars: number;
+  record: boolean;
+  row: number;
+  frame: number;
+}
 type Screen =
-  | { name: 'title'; row: number }
+  | { name: 'map'; row: number }
+  | { name: 'card'; level: Level; row: number; page: boolean; choice: Choice }
+  | { name: 'notebook'; at: number }
   | { name: 'check'; pick: Pick | null; now: Pick | Move | null; seen: string }
   | { name: 'synth'; row: number }
   | { name: 'timing'; zero: number; sent: number; offs: number[]; result: number | null }
-  | {
-      name: 'play';
-      chart: Chart;
-      run: Run;
-      view: LevelView;
-      band: Band;
-      paused: boolean;
-      demo: boolean;
-      demoAt: number;
-    }
-  | {
-      name: 'results';
-      summary: Summary;
-      score: number;
-      coins: number;
-      record: boolean;
-    };
-let screen: Screen = { name: 'title', row: 0 };
+  | Play
+  | Results;
+/** On the map, 0 to 11 are levels and the rest is the menu under them. */
+let screen: Screen = { name: 'map', row: settings.at };
 let frame = 0;
+if (import.meta.env.DEV) Object.assign(window, { game: () => screen });
 
-/** ?laps=2 makes a short level, for trying things out. */
-const LAPS = Math.max(1, Number(new URLSearchParams(location.search).get('laps')) || 8);
-
-function play(demo = false): void {
-  const s = wake();
-  const chart = buildChart(settings.key, settings.tempo, LAPS);
-  const run = new Run(chart);
-  const zero = s.ctx.currentTime + 0.25 + (COUNT_IN * 60) / chart.tempo;
+function openCard(level: Level, page = false): void {
+  settings.at = LEVELS.indexOf(level);
+  save();
+  screen = { name: 'card', level, row: 2, page, choice: settings.speed };
+}
+/** Puts the page up to look over. The clock starts with your first note. */
+function open(level: Level, page: boolean, choice: Choice): void {
+  wake();
+  const score = page ? freshPage(level, (m) => need(settings.progress, m)) : parseScore(level);
+  const speed = choice === 'listen' ? 'full' : choice;
+  const spb = 60 / (score.tempo * RATE[speed]) / score.meter.pulse;
+  const reader = new Reader(score, spb, choice === 'walk');
+  if (choice !== 'listen') settings.speed = speed;
+  save();
   screen = {
     name: 'play',
-    chart,
-    run,
-    view: new LevelView(chart, run),
-    band: new Band(s, chart, zero),
+    level,
+    score,
+    page,
+    choice,
+    reader,
+    stage: new Stage(level, score, reader),
+    spb,
+    band: null,
+    started: false,
+    pos: -1,
+    since: 0,
+    last: 0,
+    line: '',
     paused: false,
-    demo,
-    demoAt: 0,
+    heard: 0,
   };
+  if (choice === 'listen') begin(screen);
+}
+function begin(s: Play): void {
+  const { ctx } = synth!;
+  s.started = true;
+  s.last = s.since = ctx.currentTime;
+  if (s.choice === 'walk') s.pos = 0;
+  else {
+    const zero = ctx.currentTime + 0.25 + Band.countIn(s.score) * s.spb;
+    s.band = new Band(synth!, s.score, s.spb, zero, () =>
+      s.choice === 'listen' ? 16 : s.reader.streak,
+    );
+  }
 }
 function timing(): void {
   const s = wake();
   screen = { name: 'timing', zero: s.ctx.currentTime + 0.6, sent: 0, offs: [], result: null };
 }
-function toTitle(): void {
-  if (screen.name === 'play' && synth) {
-    // Drop anything still scheduled by starting again with a fresh sound engine.
-    void synth.ctx.close();
-    synth = null;
+function quiet(): void {
+  if (!synth) return;
+  // Drop anything still scheduled by starting again with a fresh sound engine.
+  void synth.ctx.close();
+  synth = null;
+  live.clear();
+}
+function toMap(row = settings.at): void {
+  if (screen.name === 'play') {
+    quiet();
+    save();
   }
-  screen = { name: 'title', row: 0 };
+  screen = { name: 'map', row };
+}
+/** One step back. */
+function back(): void {
+  if (screen.name === 'play') {
+    const { level, page } = screen;
+    quiet();
+    openCard(level, page);
+  } else if (screen.name === 'notebook') toMap(12);
+  else if (screen.name === 'synth') toMap(13);
+  else if (screen.name === 'check') toMap(14);
+  else if (screen.name === 'timing') toMap(15);
+  else toMap();
 }
 function pause(on: boolean): void {
   if (screen.name !== 'play' || !synth) return;
@@ -160,7 +253,6 @@ function change(by: Partial<Patch>): void {
   settings.patch = { ...settings.patch, ...by };
   synth?.setPatch(settings.patch);
 }
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const controls: readonly Control[] = [
   {
     label: 'In the game',
@@ -200,32 +292,47 @@ const BAR_STEP = 8;
 
 const GRID = 0.6;
 const TAPS = 12;
-const rows: { label: () => string; go: () => void; turn?: (by: number) => void }[] = [
-  { label: () => 'Start', go: () => play() },
-  {
-    label: () => `Key      < ${keyName(settings.key)} >`,
-    go: () => rows[1]!.turn!(1),
-    turn: (by) => void (settings.key = cycle(KEYS, settings.key, by)),
-  },
-  {
-    label: () => `Tempo    < ${settings.tempo} >`,
-    go: () => rows[2]!.turn!(1),
-    turn: (by) => void (settings.tempo = cycle(TEMPOS, settings.tempo, by)),
-  },
-  {
-    label: () => `Guitar sound < ${settings.guitarSound ? 'on' : 'off'} >`,
-    go: () => void (screen = { name: 'synth', row: 1 }),
-    turn: () => void (settings.guitarSound = !settings.guitarSound),
-  },
-  {
-    label: () => 'Check my guitar',
-    go: () => void (screen = { name: 'check', pick: null, now: null, seen: '' }),
-  },
-  { label: () => 'Set my timing', go: timing },
-  { label: () => 'Watch a demo', go: () => play(true) },
+
+const MENU: readonly (readonly [string, () => void])[] = [
+  ['Notebook', () => void (screen = { name: 'notebook', at: 9 })],
+  ['Sound', () => void (screen = { name: 'synth', row: 1 })],
+  ['Check', () => void (screen = { name: 'check', pick: null, now: null, seen: '' })],
+  ['Timing', timing],
 ];
-const ROW_Y = 104;
-const ROW_H = 12;
+const COLS = 4;
+type Card = Extract<Screen, { name: 'card' }>;
+const SPEED_TEXT: Record<Choice, readonly [string, string]> = {
+  walk: ['Walk', 'It waits for you. 1 star at most.'],
+  slow: ['Slow', 'With the band, at 70%. 2 stars.'],
+  full: ['Full', 'With the band. All 3 stars.'],
+  listen: ['Listen', 'Hear it played. Follow the page.'],
+};
+const cardRows: readonly {
+  label: (c: Card) => string;
+  go: (c: Card) => void;
+  turn?: (c: Card, by: number) => void;
+}[] = [
+  {
+    label: (c) => `Music < ${c.page ? 'fresh page' : 'the piece'} >`,
+    go: (c) => void (c.page = !c.page),
+    turn: (c) => void (c.page = !c.page),
+  },
+  {
+    label: (c) => `Speed < ${SPEED_TEXT[c.choice][0]} >`,
+    go: (c) => void (c.choice = cycle(SPEEDS, c.choice, 1)),
+    turn: (c, by) => void (c.choice = cycle(SPEEDS, c.choice, by)),
+  },
+  { label: () => 'Go!', go: (c) => open(c.level, c.page, c.choice) },
+];
+const resultRows: readonly (readonly [string, (r: Results) => void])[] = [
+  ['Fresh page', (r) => open(r.level, true, r.speed)],
+  ['Again', (r) => open(r.level, r.page, r.speed)],
+  ['Next level', (r) => openCard(LEVELS[(LEVELS.indexOf(r.level) + 1) % LEVELS.length]!)],
+  ['Map', () => toMap()],
+];
+const NOTEBOOK: readonly Pitch[] = Array.from({ length: 18 }, (_, i) =>
+  parsePitch(`${'CDEFGAB'[(i + 2) % 7]}${3 + Math.floor((i + 2) / 7)}`),
+);
 
 // --- Input ----------------------------------------------------------------
 /** The note each string is on, while it may still slide or bend. */
@@ -236,6 +343,8 @@ interface Live {
   settled: boolean;
   string: number | null;
   voice: LeadVoice | null;
+  /** the note on the page this was wrong for, if it was */
+  wrong: number | null;
 }
 const live = new Map<number, Live>();
 
@@ -250,27 +359,22 @@ function onGesture(e: Gesture): void {
   if (e.type === 'ghost') {
     if (screen.name === 'check')
       screen.seen = `Ghost ${NAMES[e.midi % 12]}: ${e.why === 'quiet' ? `too quiet (${e.velocity})` : 'heard twice'}`;
-    else if (screen.name === 'play' && !screen.demo) {
-      const at = heardAt({ time: e.time, from: 'guitar' });
-      screen.view.ghost((at - screen.band.zero) / screen.band.spb, e.midi);
-    }
     return;
   }
   if (e.type === 'move') {
     const l = live.get(e.id);
     if (!l) return;
     l.voice?.hold();
+    if (l.wrong !== null && screen.name === 'play') {
+      screen.reader.forgive(l.wrong, l.midi);
+      screen.line = '';
+      l.wrong = null;
+    }
     l.voice?.to(e.midi);
     if (screen.name === 'check')
       Object.assign(screen, { now: e, seen: techniqueText(e, screen.pick) });
     if (Math.abs(e.midi - l.midi) >= 0.65)
       Object.assign(l, { midi: Math.round(e.midi), at: now, settled: false });
-    if (screen.name === 'play' && !screen.demo) {
-      const beat = (heardAt({ time: e.time, from: 'guitar' }) - screen.band.zero) / screen.band.spb;
-      screen.run.glide(e.id, e.midi, beat);
-      const tone = toneOn(segmentAt(screen.chart, beat), screen.chart.scale, Math.round(e.midi));
-      screen.view.glide(e.id, beat, e.midi, tone, e.technique);
-    }
     return;
   }
   const voice =
@@ -282,7 +386,14 @@ function onGesture(e: Gesture): void {
     for (const l of live.values()) if (l.string === e.string) l.voice?.release(0, 0.02);
   // Only the last few notes can still be ringing.
   for (const [id, l] of live) if (now - l.at > 14) live.delete(id);
-  live.set(e.id, { midi: Math.round(e.midi), at: now, settled: true, string: e.string, voice });
+  live.set(e.id, {
+    midi: Math.round(e.midi),
+    at: now,
+    settled: true,
+    string: e.string,
+    voice,
+    wrong: null,
+  });
   if (screen.name === 'check') Object.assign(screen, { pick: e, now: e, seen: '' });
   else if (screen.name === 'timing') {
     if (screen.result !== null || e.velocity < 25) return;
@@ -290,8 +401,8 @@ function onGesture(e: Gesture): void {
     const t = heardAt(e) + (e.from === 'guitar' ? settings.delay : 0) - screen.zero;
     const click = Math.round(t / GRID);
     if (click >= 4 && click < TAPS) screen.offs.push(t - click * GRID);
-  } else if (screen.name === 'play' && !screen.demo)
-    take(screen, e.id, e.midi, e.velocity, heardAt(e));
+  } else if (screen.name === 'play')
+    live.get(e.id)!.wrong = take(screen, Math.round(e.midi), heardAt(e));
 }
 function techniqueText(e: Pick | Move, pick: Pick | null): string {
   if (e.type !== 'move' || !pick) return '';
@@ -301,90 +412,130 @@ function techniqueText(e: Pick | Move, pick: Pick | null): string {
   return by < 0 ? 'Pull-off or slide' : 'Hammer-on or slide';
 }
 /** A slide or bend that has stopped moving counts as a note of its own. */
-function settle(s: Extract<Screen, { name: 'play' }>): void {
+function settle(s: Play): void {
   const now = synth!.ctx.currentTime;
   for (const l of live.values()) {
     if (l.settled || now - l.at < PASSING) continue;
     l.settled = true;
-    const beat = (l.at - synth!.latency - settings.delay - s.band.zero) / s.band.spb;
-    if (beat >= -0.4) cheer(s, l.midi, s.run.count(l.midi, beat));
+    take(s, l.midi, l.at - synth!.latency - settings.delay);
   }
 }
-function take(
-  s: Extract<Screen, { name: 'play' }>,
-  id: number,
-  midi: number,
-  velocity: number,
-  heard: number,
-): void {
-  const beat = (heard - s.band.zero) / s.band.spb;
-  const result = s.run.play({ id, midi: Math.round(midi), velocity, beat });
-  if (!result) return;
-  s.view.note(id, beat, midi, result.tone, result.coin);
-  if (beat >= -0.4) cheer(s, midi, result);
-}
-function cheer(
-  s: Extract<Screen, { name: 'play' }>,
-  midi: number,
-  result: { tone: Tone; coin: boolean; landing: { index: number } | null },
-): void {
+/** A note from the player, `heard` by the audio clock. Returns the note it was wrong for. */
+function take(s: Play, midi: number, heard: number): number | null {
+  if (s.choice === 'listen' || s.paused) return null;
+  const first = s.score.notes[0]!;
+  if (!s.started) {
+    // Reading the first note is what starts the page.
+    if (!first.pitches.some((p) => p.midi === midi)) {
+      s.line = 'Not that one. Look at the first note.';
+      return null;
+    }
+    s.line = '';
+    begin(s);
+    if (s.choice !== 'walk') return null;
+  }
+  const beat = s.band ? (heard - s.band.zero) / s.band.spb : s.pos;
+  if (s.band && beat < -0.6) return null;
+  const h = s.reader.play(midi, beat);
+  if (!h) return null;
   const now = synth!.ctx.currentTime;
-  const waiting = result.landing && result.landing.index >= s.run.landings.length;
-  if (waiting && result.tone === 'guide') synth!.high(now, Math.round(midi), s.run.combo);
-  else if (waiting && result.tone === 'chord') synth!.mid(now);
-  else if (result.coin) synth!.coin(now);
+  if (h.kind === 'hit') {
+    s.stage.hit(h.note, h.perfect, s.reader.times);
+    synth!.shot(now, s.reader.times);
+    synth!.boom(now + 0.05, h.note.beats);
+    const clean = s.reader.tries[h.note.index]!.clean;
+    for (const p of h.note.pitches) remember(settings.progress, p.midi, clean);
+    s.line = '';
+    s.since = now;
+    if (s.choice === 'walk') chord(s, h.note.beat, now);
+  } else if (h.kind === 'part') s.line = 'And the other one';
+  else if (s.choice === 'walk') {
+    s.line = h.octave
+      ? `Right letter. Go ${h.way > 0 ? 'up' : 'down'} an octave`
+      : `That was ${NAMES[midi % 12]}. Go ${h.way > 0 ? 'higher' : 'lower'}`;
+    if (s.reader.tries[h.note.index]!.wrongs >= 2) help(s);
+  }
+  return h.kind === 'wrong' ? h.note.index : null;
+}
+/** Walking has no band, so each new chord sounds with your note. */
+function chord(s: Play, beat: number, at: number): void {
+  const { bar } = s.score.meter;
+  const chords = s.score.chords[Math.floor(beat / bar)]!;
+  const part = ((beat % bar) / bar) * chords.length;
+  if (!Number.isInteger(part)) return;
+  const c = chords[part]!;
+  synth!.bass(at, 28 + ((c.root + 8) % 12), 1.2);
+  for (const pc of [c.root, c.third, c.fifth]) synth!.keys(at, 48 + pc, 1.6, 0.8);
+}
+function help(s: Play): void {
+  const n = s.score.notes[s.reader.cursor];
+  if (!n) return;
+  s.reader.helped(n.index);
+  s.line = n.pitches
+    .map((p) => {
+      const { string, fret } = homeOf(p.midi);
+      return n.pitches.length > 1
+        ? `${p.name}: str ${string} fr ${fret}`
+        : `${p.name}: ${placeText(p.midi)}`;
+    })
+    .slice(0, 2)
+    .join('  ');
 }
 
 addEventListener('keydown', (e) => {
   const first = !synth;
   const s = wake();
-  if (e.key === 'Escape') return toTitle();
-  if (screen.name === 'title') {
-    const row = rows[screen.row]!;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      screen.row = (screen.row + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
-      s.blip();
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      row.turn?.(e.key === 'ArrowRight' ? 1 : -1);
-      save();
-      s.blip();
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      s.blip();
-      row.go();
-      save();
-    }
+  if (e.key === 'Escape') return back();
+  const across = { ArrowLeft: -1, ArrowRight: 1 }[e.key] ?? 0;
+  const down = { ArrowUp: -1, ArrowDown: 1 }[e.key] ?? 0;
+  const enter = e.key === 'Enter' || e.key === ' ';
+  if (across || down || enter) e.preventDefault();
+  if (enter && e.repeat) return;
+  if (screen.name === 'map' && (across || down || enter)) {
+    s.blip();
+    const { row } = screen;
+    if (enter) return pressMap(row);
+    const next = row + across + down * COLS;
+    if (next >= 0 && next < LEVELS.length + MENU.length) screen.row = next;
+    return;
+  }
+  if (screen.name === 'card' && (across || down || enter)) {
+    s.blip();
+    const row = cardRows[screen.row]!;
+    if (enter) row.go(screen);
+    else if (across) row.turn?.(screen, across);
+    else screen.row = (screen.row + down + cardRows.length) % cardRows.length;
+    return;
+  }
+  if (screen.name === 'results' && (across || down || enter)) {
+    s.blip();
+    if (enter) resultRows[screen.row]![1](screen);
+    else screen.row = (screen.row + across + down + resultRows.length) % resultRows.length;
+    return;
+  }
+  if (screen.name === 'notebook' && (across || down)) {
+    screen.at = clamp(screen.at + across + down * 9, 0, NOTEBOOK.length - 1);
+    s.lead(s.ctx.currentTime, NOTEBOOK[screen.at]!.midi, 70).release(0.3);
     return;
   }
   if (screen.name === 'synth') {
-    const by = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (by) {
-      e.preventDefault();
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown')
-        screen.row = (screen.row + by + controls.length) % controls.length;
-      else controls[screen.row]!.turn(by);
-      save();
-      return;
-    }
-    if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
-      change(randomPatch());
-      save();
-      return;
-    }
+    if (down) screen.row = (screen.row + down + controls.length) % controls.length;
+    else if (across) controls[screen.row]!.turn(across);
+    else if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) change(randomPatch());
+    if (across || down || e.key.toLowerCase() === 'r') return save();
   }
-  if (screen.name === 'check' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-    const range = cycle(BEND_RANGES, guitar.tracker.bendRange, e.key === 'ArrowRight' ? 1 : -1);
-    settings.bendRange = guitar.tracker.bendRange = range;
-    save();
-    return;
+  if (screen.name === 'check' && across) {
+    settings.bendRange = guitar.tracker.bendRange = cycle(
+      BEND_RANGES,
+      guitar.tracker.bendRange,
+      across,
+    );
+    return save();
   }
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    if (e.repeat) return;
-    if (screen.name === 'play') pause(!screen.paused);
-    else if (screen.name === 'results') play();
-    else toTitle();
+  if (enter) {
+    if (screen.name !== 'play') back();
+    else if (screen.started) pause(!screen.paused);
+    else begin(screen);
     return;
   }
   const n = keyNote(e);
@@ -393,6 +544,10 @@ addEventListener('keydown', (e) => {
     onGesture(n);
   }
 });
+function pressMap(row: number): void {
+  if (row < LEVELS.length) openCard(LEVELS[row]!);
+  else MENU[row - LEVELS.length]![1]();
+}
 /** Computer keys ring until you let go, like a string. */
 const held = new Map<string, number>();
 addEventListener('keyup', (e) => {
@@ -406,27 +561,51 @@ canvas.addEventListener('pointerdown', (e) => {
   const r = canvas.getBoundingClientRect();
   const x = ((e.clientX - r.left) / r.width) * W;
   const y = ((e.clientY - r.top) / r.height) * H;
-  if (screen.name === 'synth') {
-    if (y > 188) return toTitle();
-    const i = Math.floor((y - KNOB_Y + 1) / KNOB_H);
-    const c = controls[i];
-    if (!c) return;
-    screen.row = i;
-    // A bar goes to where you click; the others step on, or back on their left half.
-    if (c.level) c.turn(clamp(Math.round((x - BAR_X) / BAR_STEP), 0, 10) - c.level());
-    else c.turn(x < 150 ? -1 : 1);
-    save();
-  } else if (screen.name === 'title') {
-    const i = Math.floor((y - ROW_Y + 2) / ROW_H);
-    if (rows[i]) {
-      screen.row = i;
+  switch (screen.name) {
+    case 'map': {
+      const col = clamp(Math.floor((x - 6) / 61), 0, COLS - 1);
+      const line = y >= MENU_Y - 4 ? 3 : Math.floor((y - MAP_Y) / MAP_STEP);
+      if (line < 0 || line > 3) return;
       s.blip();
-      rows[i]!.go();
-      save();
+      return pressMap(line * COLS + col);
     }
-  } else if (screen.name === 'play') pause(!screen.paused);
-  else if (screen.name === 'results') play();
-  else toTitle();
+    case 'card': {
+      const i = Math.floor((y - CARD_Y + 3) / 12);
+      const row = cardRows[i];
+      if (!row) return y > 210 ? back() : undefined;
+      s.blip();
+      screen.row = i;
+      return row.go(screen);
+    }
+    case 'results': {
+      if (y < RESULT_Y - 6) return;
+      s.blip();
+      const i = (y >= RESULT_Y + 9 ? 2 : 0) + (x > W / 2 ? 1 : 0);
+      return resultRows[i]![1](screen);
+    }
+    case 'notebook': {
+      const line = Math.floor((y - 26) / 72);
+      if (line < 0 || line > 1) return back();
+      screen.at = line * 9 + clamp(Math.floor((x - 28) / 24), 0, 8);
+      s.lead(s.ctx.currentTime, NOTEBOOK[screen.at]!.midi, 70).release(0.3);
+      return;
+    }
+    case 'synth': {
+      if (y > 188) return back();
+      const i = Math.floor((y - KNOB_Y + 1) / KNOB_H);
+      const c = controls[i];
+      if (!c) return;
+      screen.row = i;
+      // A bar goes to where you click; the others step on, or back on their left half.
+      if (c.level) c.turn(clamp(Math.round((x - BAR_X) / BAR_STEP), 0, 10) - c.level());
+      else c.turn(x < 150 ? -1 : 1);
+      return save();
+    }
+    case 'play':
+      return screen.started ? pause(!screen.paused) : begin(screen);
+    default:
+      back();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause(true);
@@ -435,7 +614,7 @@ document.addEventListener('visibilitychange', () => {
 // --- Sound is scheduled off the drawing loop, so a slow frame can't upset the band ---
 setInterval(() => {
   if (!synth || synth.ctx.state !== 'running') return;
-  if (screen.name === 'play') screen.band.tick();
+  if (screen.name === 'play') screen.band?.tick();
   if (screen.name === 'timing' && screen.result === null) {
     while (screen.sent < TAPS && screen.zero + screen.sent * GRID < synth.ctx.currentTime + 0.2) {
       synth.stick(screen.zero + screen.sent * GRID, screen.sent % 4 === 0);
@@ -445,30 +624,67 @@ setInterval(() => {
 }, 25);
 
 // --- Drawing --------------------------------------------------------------
-function drawTitle(row: number): void {
-  drawScenery(g, frame * 0.6, 0);
-  drawValley(g, frame * 0.6, 200, frame);
-  drawText(g, 'Chord', W / 2, 26, { scale: 4, align: 'center', color: '#f8d848' });
-  drawText(g, 'Runner', W / 2, 58, { scale: 4, align: 'center', color: '#f08050' });
+const MAP_Y = 24;
+const MAP_STEP = 46;
+const MENU_Y = 210;
+const dim = { color: '#9890b8', shadow: null } as const;
+const gold = { color: '#f8d848', shadow: null } as const;
+const plain = { shadow: null } as const;
+
+function box(x: number, y: number, w: number, h: number, edge = '#e8b030'): void {
   g.fillStyle = '#181028';
-  g.fillRect(56, ROW_Y - 7, 144, rows.length * ROW_H + 10);
-  g.strokeStyle = '#e8b030';
-  g.strokeRect(57.5, ROW_Y - 5.5, 141, rows.length * ROW_H + 7);
-  rows.forEach((r, i) => {
-    const on = i === row;
-    if (on && frame % 40 < 28)
-      drawText(g, '▶', 62, ROW_Y + i * ROW_H, { color: '#f8d848', shadow: null });
-    drawText(g, r.label(), 72, ROW_Y + i * ROW_H, {
-      color: on ? '#f8d848' : '#c8c0d8',
-      shadow: null,
-      chord: false,
-    });
-  });
-  drawHero(g, `run${(frame >> 3) % 4}`, 28, 202);
-  drawText(g, guitarLine(), W / 2, 207, { align: 'center' });
-  const best = settings.best[bestKey()];
-  if (best) drawText(g, `Best ${best}`, W / 2, 90, { align: 'center', color: '#f8f8f0' });
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = edge;
+  g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
 }
+function stars(n: number, x: number, y: number): void {
+  for (let i = 0; i < 3; i++)
+    drawText(g, '★', x + i * 8, y, { color: i < n ? '#f8d848' : '#483c60', shadow: null });
+}
+function drawMap(row: number): void {
+  g.fillStyle = '#181028';
+  g.fillRect(0, 0, W, H);
+  drawText(g, 'Staff Sergeant', 6, 4, { scale: 2, color: '#f08050', shadow: '#58203c' });
+  const total = LEVELS.reduce((a, l) => a + levelOf(settings.progress, l.id).stars, 0);
+  drawText(g, `★${total}/36`, W - 6, 8, { ...gold, align: 'right' });
+  LEVELS.forEach((l, i) => {
+    const x = 7 + (i % COLS) * 61;
+    const y = MAP_Y + Math.floor(i / COLS) * MAP_STEP;
+    const m = levelOf(settings.progress, l.id);
+    const on = i === row;
+    g.fillStyle = on ? (frame % 30 < 20 ? '#f8d848' : '#f8f8f0') : '#483c60';
+    g.fillRect(x - 2, y - 2, 60, 34);
+    // The chosen one shows its colours; the rest show how much you've read.
+    drawPostcard(g, l.theme, x, y, 56, 30, on ? Math.max(0.5, m.best / 100) : m.best / 100);
+    drawText(g, String(i + 1), x + 2, y + 2);
+    stars(m.stars, x + 17, y + 34);
+  });
+  const l = LEVELS[row];
+  const m = l && levelOf(settings.progress, l.id);
+  drawText(g, l ? l.place : (MENU_TEXT[row - 12] ?? ''), W / 2, 166, { ...gold, align: 'center' });
+  if (l) {
+    drawText(g, l.piece, W / 2, 177, { ...plain, align: 'center' });
+    drawText(g, l.teaches, W / 2, 188, { ...dim, align: 'center' });
+  } else drawText(g, guitarLine(), W / 2, 180, { ...plain, align: 'center' });
+  if (m && (m.best || m.pages))
+    drawText(g, `Best ${m.best}%   Pages read ${m.pages}`, W / 2, 198, { ...dim, align: 'center' });
+  else if (l && guitar.state.kind !== 'connected')
+    drawText(g, guitarLine(), W / 2, 198, { ...dim, align: 'center' });
+  MENU.forEach(([label], i) => {
+    const on = row === LEVELS.length + i;
+    drawText(g, label, 35 + i * 61, MENU_Y, { ...(on ? gold : plain), align: 'center' });
+    if (on) {
+      g.fillStyle = '#f8d848';
+      g.fillRect(12 + i * 61, MENU_Y + 9, 46, 1);
+    }
+  });
+}
+const MENU_TEXT = [
+  'Every note, and how well you know it',
+  "Your guitar's synth",
+  'See what the guitar is sending',
+  "Allow for the guitar's delay",
+];
 function guitarLine(): string {
   switch (guitar.state.kind) {
     case 'connected':
@@ -483,12 +699,154 @@ function guitarLine(): string {
       return 'No MIDI here: try Chrome or Firefox';
   }
 }
-function panel(title: string): void {
-  drawScenery(g, frame * 0.3, 1);
+/** A few notes on a staff, with their names and where they are on the neck. */
+function drawLesson(notes: readonly Pitch[], top: number, sharps = 0): void {
+  g.fillStyle = PAPER;
+  g.fillRect(8, top, W - 16, 82);
+  const base = top + 36;
+  drawStaff(g, 12, base, W - 24, sharps);
+  notes.forEach((p, i) => {
+    const x = Math.round(68 + ((i + 0.5) * 172) / notes.length);
+    drawNote(g, x, base, p);
+    const { string, fret } = homeOf(p.midi);
+    const style = { color: INK, shadow: null, align: 'center' } as const;
+    drawText(g, p.name, x, top + 63, { ...style, color: '#b04020' });
+    drawText(g, fret ? `S${string} F${fret}` : `S${string} open`, x, top + 73, style);
+  });
+  drawText(g, 'String', 14, top + 63, { color: '#806c68', shadow: null });
+  drawText(g, '& fret'.replace('&', '+'), 14, top + 73, { color: '#806c68', shadow: null });
+}
+const CARD_Y = 144;
+function drawCard(c: Card): void {
+  const m = levelOf(settings.progress, c.level.id);
   g.fillStyle = '#181028';
-  g.fillRect(16, 16, W - 32, H - 32);
-  g.strokeStyle = '#e8b030';
-  g.strokeRect(17.5, 17.5, W - 35, H - 35);
+  g.fillRect(0, 0, W, H);
+  drawWorld(g, c.level.theme, H - WORLD_H, frame * 0.4, Math.max(0.35, m.best / 100), frame);
+  drawText(g, c.level.place, W / 2, 6, { ...gold, scale: 2, align: 'center' });
+  drawText(g, c.level.piece, W / 2, 25, { ...plain, align: 'center' });
+  drawLesson(c.level.fresh.map(parsePitch), 37);
+  drawText(g, c.level.teaches, W / 2, 128, { align: 'center' });
+  box(36, CARD_Y - 6, 184, 58);
+  cardRows.forEach((r, i) => {
+    const y = CARD_Y + i * 12;
+    if (i === c.row && frame % 40 < 28) drawText(g, '▶', 42, y, gold);
+    drawText(g, r.label(c), 52, y, i === c.row ? gold : plain);
+  });
+  drawText(
+    g,
+    c.row === 0
+      ? c.page
+        ? 'New music, never the same twice'
+        : 'The same every time'
+      : SPEED_TEXT[c.choice][1],
+    W / 2,
+    CARD_Y + 39,
+    { ...dim, align: 'center' },
+  );
+  drawHero(g, `run${(frame >> 3) % 4}`, 20, H - WORLD_H + FLOOR);
+  stars(m.stars, 226, 200);
+}
+const RESULT_Y = 192;
+function drawResults(s: Results): void {
+  s.frame++;
+  const { reader } = s;
+  g.fillStyle = '#181028';
+  g.fillRect(0, 0, W, H);
+  // The colour floods back in, as far as you read.
+  drawWorld(g, s.level.theme, 0, 60, Math.min(s.frame / 60, 1) * (s.percent / 100), frame);
+  drawText(g, s.percent >= 60 ? 'Mission complete' : 'Ink holds on', W / 2, 6, {
+    scale: 2,
+    align: 'center',
+    color: '#f8d848',
+  });
+  drawText(g, `${Math.round(Math.min(s.frame / 60, 1) * s.percent)}%`, W / 2, 26, {
+    scale: 4,
+    align: 'center',
+  });
+  for (let i = 0; i < 3; i++) {
+    const on = i < s.stars && s.frame > 60 + i * 14;
+    drawText(g, '★', 100 + i * 20, 60, { scale: 3, color: on ? '#f8d848' : '#483c60' });
+  }
+  const lean = Math.round(reader.lean * 1000);
+  const time = reader.walk
+    ? 'Now try it with the band'
+    : Math.abs(lean) < 25
+      ? 'Timing: spot on'
+      : `Timing: ${Math.abs(lean)} ms ${lean < 0 ? 'early' : 'late'}`;
+  drawText(g, s.record ? 'New best score!' : `Score ${reader.score}`, 6, 86, {});
+  drawText(g, `Best run ${reader.longest}`, W - 6, 86, { align: 'right' });
+  g.fillStyle = '#181028';
+  g.fillRect(0, WORLD_H, W, H - WORLD_H);
+  const trouble = reader.trouble().slice(0, 3);
+  if (trouble.length) {
+    const said = new Map(
+      reader.page.notes.flatMap((n) => n.pitches.map((p) => [p.midi, p] as const)),
+    );
+    drawLesson(
+      trouble.map((t) => said.get(t.midi)!),
+      WORLD_H + 3,
+    );
+  } else {
+    drawText(g, 'Every note!', W / 2, 124, { ...gold, scale: 3, align: 'center' });
+    drawText(g, 'Ready for a fresh page?', W / 2, 156, { ...plain, align: 'center' });
+  }
+  if (RESULT_Y > 187) {
+    resultRows.forEach(([label], i) => {
+      const x = i % 2 ? 150 : 40;
+      const y = RESULT_Y + 6 + (i >> 1) * 12;
+      const on = i === s.row;
+      if (on && frame % 40 < 28) drawText(g, '▶', x - 10, y, gold);
+      drawText(g, label, x, y, on ? gold : plain);
+    });
+    drawText(g, time, W / 2, 187, { ...dim, align: 'center' });
+  }
+}
+function drawNotebook(at: number): void {
+  g.fillStyle = '#181028';
+  g.fillRect(0, 0, W, H);
+  drawText(g, 'Notebook', W / 2, 5, { ...gold, scale: 2, align: 'center' });
+  for (const line of [0, 1]) {
+    const top = 26 + line * 72;
+    g.fillStyle = PAPER;
+    g.fillRect(4, top, W - 8, 68);
+    const base = top + (line ? 40 : 28);
+    drawStaff(g, 8, base, W - 16);
+    for (let i = 0; i < 9; i++) {
+      const n = line * 9 + i;
+      const p = NOTEBOOK[n]!;
+      const x = 40 + i * 24;
+      if (n === at) {
+        g.fillStyle = '#f8c848';
+        g.fillRect(x - 11, top, 23, 68);
+        g.fillStyle = '#a08c80';
+        for (let k = 0; k < 5; k++) g.fillRect(x - 11, base - k * 6, 23, 1);
+      }
+      const level = mastery(settings.progress, p.midi);
+      drawNote(g, x, base, p, level ? INK : '#a89888');
+      for (let k = 0; k < 4; k++) {
+        g.fillStyle = k < level ? '#288848' : '#cdbf9f';
+        g.fillRect(x - 8 + k * 4, top + 62, 3, 3);
+      }
+    }
+  }
+  const p = NOTEBOOK[at]!;
+  const m = settings.progress.notes[p.midi];
+  drawText(g, p.name, 24, 176, { ...gold, scale: 4 });
+  drawText(g, placeText(p.midi), 60, 176, plain);
+  drawText(
+    g,
+    m ? `Read ${m.seen} times. ${Math.round(m.sure * 100)}% sure` : 'Not read yet',
+    60,
+    188,
+    plain,
+  );
+  drawText(g, 'Fresh pages use your weak notes', 60, 200, dim);
+  drawText(g, 'Esc to go back', W / 2, 213, { ...dim, align: 'center' });
+}
+function panel(title: string): void {
+  drawWorld(g, LEVELS[settings.at]!.theme, 0, frame * 0.3, 1, frame);
+  drawWorld(g, LEVELS[settings.at]!.theme, H - WORLD_H, frame * 0.3, 1, frame);
+  box(12, 12, W - 24, H - 24);
   drawText(g, title, W / 2, 26, { scale: 2, align: 'center', color: '#f8d848', shadow: null });
 }
 const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -542,11 +900,7 @@ const median = (list: readonly number[]) =>
   [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
 const waveform = new Float32Array(1024);
 function drawSynth(row: number): void {
-  drawScenery(g, frame * 0.3, 1.5);
-  g.fillStyle = '#181028';
-  g.fillRect(16, 12, W - 32, H - 22);
-  g.strokeStyle = '#e8b030';
-  g.strokeRect(17.5, 13.5, W - 35, H - 25);
+  panel('');
   drawText(g, 'Guitar', 24, 18, { color: '#f8d848', shadow: null });
   drawText(g, 'synth', 24, 29, { color: '#f08050', shadow: null });
   // The sound wave, held still by starting each time it rises through zero.
@@ -621,76 +975,76 @@ function drawTiming(s: Extract<Screen, { name: 'timing' }>): void {
   }
   drawText(g, 'Enter to go back', W / 2, 192, { align: 'center', color: '#9890b8', shadow: null });
 }
-function drawResults(s: Extract<Screen, { name: 'results' }>): void {
-  panel('Level clear');
-  const m = s.summary;
-  const line = (label: string, value: string, y: number, color = '#f8f8f0') => {
-    drawText(g, label, 30, y, { color: '#9890b8', shadow: null });
-    drawText(g, value, 156, y, { color, shadow: null, chord: true, align: 'right' });
-  };
-  line('Score', String(s.score), 52);
-  line('High roads', `${m.high}/${m.total}`, 64);
-  line('Coins', String(s.coins), 76);
-  const ms = m.average === null ? null : Math.round(m.average);
-  line(
-    'Timing',
-    ms === null ? '-' : ms === 0 ? 'SPOT ON' : `${Math.abs(ms)} MS ${ms < 0 ? 'EARLY' : 'LATE'}`,
-    88,
-  );
-  drawText(g, m.rank, 200, 52, { scale: 6, align: 'center', color: '#f8d848', shadow: '#704028' });
-  drawText(g, 'Your landings by chord', 30, 108, { color: '#9890b8', shadow: null });
-  m.chords.forEach((c, i) => {
-    const y = 122 + i * 14;
-    drawText(g, c.symbol, 30, y, { chord: true, shadow: null });
-    for (let k = 0; k < c.of; k++) {
-      g.fillStyle = k < c.high ? '#e8b030' : '#403858';
-      g.fillRect(84 + k * 11, y, 9, 7);
-    }
-    drawText(g, c.guideNames.join(' '), 226, y, {
-      align: 'right',
-      chord: true,
-      color: '#f8d848',
-      shadow: null,
-    });
-  });
-  const tip =
-    m.high === m.total
-      ? 'Every landing! Try it faster.'
-      : `Next: find ${m.weakest.guideNames.join(' or ')}`;
-  drawText(g, s.record ? 'New best score!' : tip, W / 2, 170, {
-    align: 'center',
-    color: '#f08050',
-    shadow: null,
-  });
-  drawText(g, 'Enter: again   Esc: menu', W / 2, 192, {
-    align: 'center',
-    color: '#9890b8',
-    shadow: null,
-  });
-}
 
-/** Plays itself, well but not perfectly, to show how it works. */
-function demoNotes(s: Extract<Screen, { name: 'play' }>, beat: number): void {
-  while (s.demoAt <= beat && s.demoAt < s.chart.beats) {
-    const seg = s.chart.segments.findLast((x) => x.beat <= s.demoAt + 0.01)!;
-    const step = Math.round((s.demoAt - seg.beat) * 2);
-    const slip = seg.index % 7 === 4;
-    const pcs = [...seg.guide, ...seg.plain];
-    const pc =
-      step === 0
-        ? slip
-          ? seg.plain[0]!
-          : seg.guide[seg.index % 2]!
-        : pcs[(step * 3 + seg.index) % 4]!;
-    const midi = 60 + (pc % 12) + (step % 3 === 2 ? 12 : 0);
-    if (seg.index % 11 !== 7 || step > 0) {
-      synth!.lead(synth!.ctx.currentTime, midi, 70).release(0.7);
-      take(s, -100000 - s.demoAt * 2, midi, 90, s.band.zero + s.demoAt * s.band.spb + 0.02);
-    }
-    s.demoAt += step === 0 ? 1 : [0.5, 0.5, 1, 1.5][(step + seg.index) % 4]!;
-    const next = s.chart.segments[seg.index + 1];
-    if (next && s.demoAt > next.beat - 0.5) s.demoAt = next.beat;
+/** Plays the page itself, to follow along with. */
+function perform(s: Play, beat: number): void {
+  for (; s.heard < s.score.notes.length; s.heard++) {
+    const n = s.score.notes[s.heard]!;
+    if (n.beat > beat) return;
+    for (const p of n.pitches)
+      synth!.lead(synth!.ctx.currentTime, p.midi, 80).release(n.beats * s.spb * 0.9, 0.08);
+    for (const p of n.pitches) s.reader.play(p.midi, n.beat);
+    s.stage.hit(n, false, 1);
   }
+}
+function drawPlay(s: Play): void {
+  const { ctx } = synth!;
+  const now = ctx.currentTime;
+  const text: { -readonly [K in keyof StageText]: StageText[K] } = {};
+  if (s.line) text.line = s.line;
+  let over = false;
+  if (!s.started) {
+    s.pos = -1;
+    text.shout = 'Look it over';
+    text.line ??= 'Then play the first note';
+  } else if (s.band) {
+    s.pos = (now - synth!.latency - s.band.zero) / s.band.spb;
+    if (s.choice === 'listen') perform(s, s.pos);
+    else settle(s);
+    for (const n of s.reader.advance(s.pos)) {
+      s.stage.miss();
+      synth!.miss(now);
+      for (const p of n.pitches) remember(settings.progress, p.midi, false);
+    }
+    if (s.pos < 0) {
+      const { pulse } = s.score.meter;
+      const left = Math.ceil(-s.pos / pulse);
+      if (left <= s.band.countIn / pulse) text.shout = String(s.band.countIn / pulse - left + 1);
+    }
+    over = s.pos > s.score.beats + 1.5;
+  } else {
+    settle(s);
+    const target = s.score.notes[s.reader.cursor]?.beat ?? s.score.beats;
+    const gone = (now - s.last) / s.spb;
+    s.pos = Math.min(target, s.pos + gone * Math.max(1.5, (target - s.pos) * 2.5));
+    if (!s.line && now - s.since > 7) help(s);
+    over = s.pos >= s.score.beats && now - s.since > 1.2;
+  }
+  s.last = now;
+  if (s.paused) Object.assign(text, { shout: 'Paused', line: 'Enter: go on   Esc: stop' });
+  else if (s.pos >= s.score.beats) text.shout = 'All clear!';
+  if (s.choice === 'listen') text.line ??= 'Listening: follow the page';
+  s.stage.draw(g, s.pos, text);
+  if (!over) return;
+  if (s.choice === 'listen') return back();
+  const { reader, level, page, choice: speed } = s;
+  const { percent, score } = reader;
+  const record = finish(settings.progress, level.id, { percent, score, speed, page });
+  save();
+  const earned = starsFor(percent, speed);
+  screen = {
+    name: 'results',
+    level,
+    page,
+    speed,
+    reader,
+    percent,
+    stars: earned,
+    record,
+    // Suggest what helps most: again if it went badly, otherwise something new.
+    row: percent < 60 ? 1 : 0,
+    frame: 0,
+  };
 }
 
 let stillShown = false;
@@ -702,8 +1056,14 @@ function draw(): void {
   frame++;
   g.clearRect(0, 0, W, H);
   switch (screen.name) {
-    case 'title':
-      drawTitle(screen.row);
+    case 'map':
+      drawMap(screen.row);
+      break;
+    case 'card':
+      drawCard(screen);
+      break;
+    case 'notebook':
+      drawNotebook(screen.at);
       break;
     case 'check':
       drawCheck(screen);
@@ -717,45 +1077,8 @@ function draw(): void {
     case 'results':
       drawResults(screen);
       break;
-    case 'play': {
-      const s = screen;
-      const beat = (synth!.ctx.currentTime - synth!.latency - s.band.zero) / s.band.spb;
-      if (s.demo) demoNotes(s, beat);
-      else settle(s);
-      for (const l of s.run.advance(beat)) {
-        s.view.landed(l);
-        if (l.route === 'low') synth!.miss(synth!.ctx.currentTime);
-      }
-      s.view.draw(g, beat);
-      if (s.demo && frame % 60 < 40) drawText(g, 'Demo', W - 5, 38, { align: 'right' });
-      if (s.paused) {
-        g.fillStyle = '#181028';
-        g.fillRect(48, 92, 160, 40);
-        drawText(g, 'Paused', W / 2, 98, {
-          scale: 2,
-          align: 'center',
-          color: '#f8d848',
-          shadow: null,
-        });
-        drawText(g, 'Enter: go on   Esc: quit', W / 2, 119, { align: 'center', shadow: null });
-      }
-      if (beat > s.chart.beats + 3) {
-        if (s.demo) toTitle();
-        else {
-          const old = settings.best[bestKey()] ?? 0;
-          const record = s.run.score > old;
-          if (record) settings.best[bestKey()] = s.run.score;
-          save();
-          screen = {
-            name: 'results',
-            summary: s.run.summary(),
-            score: s.run.score,
-            coins: s.run.coins,
-            record: record && old > 0,
-          };
-        }
-      }
-    }
+    case 'play':
+      drawPlay(screen);
   }
   requestAnimationFrame(draw);
 }
