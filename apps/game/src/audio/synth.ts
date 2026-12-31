@@ -17,11 +17,17 @@ interface Voice {
 export interface LeadVoice {
   /** moves the pitch, for slides and bends */
   to(midi: number): void;
-  /** lets the note fade, after a delay in seconds */
-  release(delay?: number): void;
+  /** lets the note ring out after a delay, in seconds; a small `tail` cuts it short */
+  release(delay?: number, tail?: number): void;
   /** takes back a release, because the string is still going */
   hold(): void;
 }
+
+/**
+ * How slowly a released note fades (seconds to about a third). It is long because the
+ * pickup often reports a note as over while the string is still ringing.
+ */
+const RING_OUT = 0.7;
 
 export class Synth {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -191,10 +197,11 @@ export class Synth {
         hand.gain.setTargetAtTime(1, ctx.currentTime, 0.005);
         oscillators.forEach((o) => o.stop(at + 14));
       },
-      release: (delay = 0) => {
+      release: (delay = 0, tail = RING_OUT) => {
         const from = ctx.currentTime + delay;
-        hand.gain.setTargetAtTime(0, from, 0.12);
-        oscillators.forEach((o) => o.stop(from + 1));
+        hand.gain.cancelScheduledValues(from);
+        hand.gain.setTargetAtTime(0, from, tail);
+        oscillators.forEach((o) => o.stop(from + tail * 7));
       },
     };
   }

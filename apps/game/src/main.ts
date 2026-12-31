@@ -177,6 +177,7 @@ interface Live {
   /** when it reached this pitch, by the audio clock */
   at: number;
   settled: boolean;
+  string: number | null;
   voice: LeadVoice | null;
 }
 const live = new Map<number, Live>();
@@ -208,9 +209,12 @@ function onGesture(e: Gesture): void {
   }
   const voice =
     e.from === 'keys' || settings.guitarSound ? synth.lead(now, e.midi, e.velocity) : null;
+  // A string plays one note at a time: a new pluck stops the old one.
+  if (e.string !== null)
+    for (const l of live.values()) if (l.string === e.string) l.voice?.release(0, 0.02);
   // Only the last few notes can still be ringing.
   for (const [id, l] of live) if (now - l.at > 14) live.delete(id);
-  live.set(e.id, { midi: Math.round(e.midi), at: now, settled: true, voice });
+  live.set(e.id, { midi: Math.round(e.midi), at: now, settled: true, string: e.string, voice });
   if (screen.name === 'check') Object.assign(screen, { pick: e, now: e, seen: '' });
   else if (screen.name === 'timing') {
     if (screen.result !== null || e.velocity < 25) return;
