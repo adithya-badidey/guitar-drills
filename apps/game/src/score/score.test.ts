@@ -4,6 +4,7 @@ import { LEVELS } from './levels';
 import { homeOf, parsePitch, parseScore, type ScoreText } from './notation';
 import { finish, levelOf, mastery, need, newProgress, remember, starsFor } from './progress';
 import { Reader } from './reader';
+import { tellStory } from './story';
 
 const text = (music: string, more: Partial<ScoreText> = {}): ScoreText => ({
   meter: '4/4',
@@ -160,5 +161,29 @@ describe('progress', () => {
     expect(finish(p, 'a', r)).toBe(false);
     expect(finish(p, 'a', { ...r, percent: 70, score: 900, page: true })).toBe(true);
     expect(levelOf(p, 'a')).toEqual({ best: 90, stars: 2, score: 900, pages: 1 });
+  });
+});
+
+describe('the story', () => {
+  it('ends with a boss, changes scene, and is different every time', () => {
+    const told = new Set<string>();
+    for (const level of LEVELS) {
+      const page = parseScore(level);
+      const rows = page.bars / 2;
+      for (let i = 0; i < 20; i++) {
+        const { scenes, acts } = tellStory(page, rows);
+        told.add(JSON.stringify([scenes, acts]));
+        expect([scenes.length, acts.length]).toEqual([rows, page.notes.length]);
+        expect([scenes[0], scenes.at(-1)]).toEqual(['foot', 'boss']);
+        scenes.forEach((s, r) => expect(s).not.toBe(scenes[r - 1]));
+        acts.forEach((a, n) => {
+          expect(a.attack).not.toBe(acts[n - 1]?.attack);
+          const long = page.notes[n]!.beats >= 3;
+          if (long) expect(['stomp', 'barrage']).toContain(a.stunt);
+          else expect(a.stunt).not.toBe('stomp');
+        });
+      }
+    }
+    expect(told.size).toBe(LEVELS.length * 20);
   });
 });

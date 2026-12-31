@@ -153,6 +153,96 @@ export const HERO_H = TOP.length + 5;
 const hero = Object.fromEntries(
   Object.entries(LEGS).map(([k, legs]) => [k, bake([...TOP, ...legs])]),
 );
+const CART = [
+  'kkkkkkkkkkkkkkkkkkkkkk',
+  'kmmmmmmmmmmmmmmmmmmmmk',
+  'kkkkkkkkkkkkkkkkkkkkkk',
+  '.koooobooooobooooobok.',
+  '.koooobooooobooooobok.',
+  '.kbbbbbbbbbbbbbbbbbbk.',
+  '..kkkkkkkkkkkkkkkkkk..',
+  '...kmmk........kmmk...',
+  '...kmLk........kLmk...',
+  '....kk..........kk....',
+];
+/** The Ink's general: a big one, at the end of every page. */
+const BOSS = [
+  '.......kkkkkkkk.......',
+  '......kyyyyyyyyk......',
+  '.....knnnnyynnnnk.....',
+  '....knnnnnyynnnnnk....',
+  '...kkkkkkkkkkkkkkkk...',
+  '...kvvvvvvvvvvvvvvk...',
+  '...kvwwwvvvvvwwwvvk...',
+  '...kvwkkwvvvwkkwvvk...',
+  '...kvvwwvvvvvwwvvvk...',
+  '..kvvvvvvvvvvvvvvvvk..',
+  '..kvvkwkwkwkwkwkvvvk..',
+  '..kvvvkkkkkkkkkvvvvk..',
+  '.kkvvvvvvvvvvvvvvvvkk.',
+  'kmmkvvnnnyynnnnvvvkmmk',
+  'kmmkvnnnnyynnnnnvvkmmk',
+  'kmmkvnnnnnnnnnnnvvkmmk',
+  '.kkvvnnnnyynnnnnvvvkk.',
+  '...kvvvvvvvvvvvvvvk...',
+  '...kvvvkkkkkkkkvvvk...',
+  '..kkkkkk......kkkkkk..',
+];
+/** What comes up behind you: all teeth. */
+const CHASER = [
+  [
+    '......kkkkkkkk......',
+    '...kkkvvvvvvvvkkk...',
+    '..kvvvvvvvvvvvvvvk..',
+    '.kvvvvvvvvwwwvvvvvk.',
+    '.kvvvvvvvwwkkwvvvvk.',
+    'kvvvvvvvvwwkkwvvvvvk',
+    'kvvvvvvvvvwwwvvvvvvk',
+    'kvvvvvvkwkwkwkwkwkwk',
+    'kvvvvvkrrrrrrrrrrrr.',
+    'kvvvvvkrrrrrrrrrr...',
+    'kvvvvvkrrrrrrrrrrrr.',
+    'kvvvvvvkwkwkwkwkwkwk',
+    'kvvvvvvvvvvvvvvvvvvk',
+    '.kvvvvvvvvvvvvvvvvk.',
+    '..kkvvvkkkvvvkkvvk..',
+    '....kkk...kkk..kk...',
+  ],
+  [
+    '......kkkkkkkk......',
+    '...kkkvvvvvvvvkkk...',
+    '..kvvvvvvvvvvvvvvk..',
+    '.kvvvvvvvvwwwvvvvvk.',
+    '.kvvvvvvvwwkkwvvvvk.',
+    'kvvvvvvvvwwkkwvvvvvk',
+    'kvvvvvvvvvwwwvvvvvvk',
+    'kvvvvvvvvvvvvvvvvvvk',
+    'kvvvvvvkwkwkwkwkwkwk',
+    'kvvvvvvwkwkwkwkwkwkk',
+    'kvvvvvvvvvvvvvvvvvvk',
+    'kvvvvvvvvvvvvvvvvvvk',
+    'kvvvvvvvvvvvvvvvvvvk',
+    '.kvvvvvvvvvvvvvvvvk.',
+    '..kvvkkvvvkkkvvvkk..',
+    '...kk..kkk...kkk....',
+  ],
+];
+const big = { cart: [bake(CART)], boss: [bake(BOSS)], chaser: CHASER.map(bake) };
+/** Draws something large, scaled up in whole steps, standing at y and centred on x. */
+export function drawBig(
+  g: CanvasRenderingContext2D,
+  what: keyof typeof big,
+  x: number,
+  y: number,
+  scale = 1,
+  frame = 0,
+): void {
+  const s = big[what][frame % big[what].length]!;
+  const w = s.width * scale;
+  const h = s.height * scale;
+  g.drawImage(s, Math.round(x - w / 2), Math.round(y - h), w, h);
+}
+
 const foes = {
   flier: FLIER.map(bake),
   grunt: [bake(GRUNT)],

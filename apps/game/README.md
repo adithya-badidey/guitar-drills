@@ -2,7 +2,8 @@
 
 A 16-bit style run-and-gun that teaches you to read sheet music on guitar. The Ink has drained the colour out of twelve places. Each one is a piece of sheet music, and every note you read brings some colour back.
 
-- **The battle is the page.** Each note is an enemy straight below it: as high as it's written, and as big as it is long. Eighths fly, quarters march, half notes carry shields, whole notes are tanks. Each one sends a bullet that arrives on its beat, high or low like the note: read it right and the Sergeant flips, slides, leans or bats it away. On a rest, you duck.
+- **The battle is the page.** Each note is an enemy straight below it: as high as it's written, and as big as it is long. Eighths fly, quarters march, half notes carry shields, whole notes are tanks. Each one brings an attack that lands on its beat; read it right and the Sergeant gets out of it in style. On a rest, you duck.
+- **The story is new every time.** Attacks, stunts and scenes are shuffled: on foot, in a runaway cart, chased by something with teeth, and always a boss on the last line.
 - **Reading well builds the music.** Notes in a row add bass, drums and melody to the band, and shots to your weapon.
 - **Fresh pages** are new music at a level's difficulty, never the same twice, with more of the notes you miss. That's where reading is really practised, because you can't play them from memory.
 - **Speeds:** _Walk_ waits for you, _Slow_ and _Full_ have a band, _Listen_ plays the page.
@@ -20,7 +21,7 @@ Run **Timing** once, so the game allows for the pickup's delay. **Sound** is a s
 
 ## Code
 
-- `src/score`: sheet music as text (`notation.ts`), the levels, fresh pages, judging what you play (`reader.ts`) and progress
+- `src/score`: sheet music as text (`notation.ts`), the levels, fresh pages, judging what you play (`reader.ts`), the story and progress
 - `src/gfx`: engraving (`sheet.ts`), the places (`world.ts`), the battle (`stage.ts`), sprites and font, all drawn in code
 - `src/audio`: the synth and the band
 - `src/input`: MIDI guitar and keyboard
