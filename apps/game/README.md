@@ -5,9 +5,9 @@ A 16-bit style dance game that teaches you to read sheet music on guitar. The Hu
 - **You're on stage with the band, and the dancers are in front of you.** They start as stone. Each few notes you read right wake another, and everyone awake dances the same steps in time; a miss sends one or two back. Nothing in the scene shows which note is next, so the page is the only place to find out.
 - **The danger is the Hush.** Every miss lets it closer. If your health runs out, the lights go out.
 - **The band plays with you on every note.** Drums, chords and bass keep the time, a horn harmonises each note you play, and a violin plays counterpoint written fresh against your tune (`counterpoint.ts`). None of them ever plays your note for you.
-- **Health:** a miss costs 12 of 100, and a note read right gives back 6, or 8 if it's perfectly in time. At none, the page is over. In _Slow_, wrong notes hurt but can't end the page.
+- **Health:** a miss costs 12 of 100, and every wrong note costs 6. A note read right gives back 6, or 8 if it's perfectly in time, but only if it's played alone: with other strings ringing in, it earns nothing and doesn't count, so strumming a chord gets you nowhere. At none, the page is over. In _Slow_, wrong notes hurt once a note but can't end the page.
 - **Four stages to a place:** _Slow_ waits for you, _Walk_ has a band at 70%, _Run_ is full speed, then the _final boss_. The first three are new music every time, with more of the notes you miss, so there's nothing to memorise.
-- **Three final bosses in every place:** guests who refuse to dance, each with a song of their own. They are the grumpy duke, the ice baroness and the clockwork giant. You meet one at random, new ones first. Read 80% of the song to charm them, for a star each.
+- **Three final bosses in every place:** a vampire, a werewolf and a swamp monster, each with a song of his own. He turns up in the middle of the party and everyone runs. Play well and they edge back in while he stops to listen, then starts to dance; read 80% of the song and he's one of the crowd, for a star each. You meet one at random, new ones first.
 - _Listen_ plays new music for you to follow.
 
 ## Play

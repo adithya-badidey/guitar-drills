@@ -368,7 +368,7 @@ const STAGE_TEXT: Record<Choice, readonly [name: string, what: string, goal: str
   slow: ['Slow', 'New music. It waits for you.', 'Read 60% first time to clear it.'],
   walk: ['Walk', 'New music, with the band at 70%.', 'Read 80% to clear it.'],
   run: ['Run', 'New music, at full speed.', 'Read 80% to clear it.'],
-  boss: ['Boss', 'Three guests who refuse to dance.', 'Play one their song. 80% wins them.'],
+  boss: ['Boss', 'A monster scares the crowd away.', 'Play till he dances: 80% wins him.'],
   listen: ['Listen', 'Hear new music, and follow it.', 'Nothing to clear.'],
 };
 const following = (l: Level): Level | null => LEVELS[LEVELS.indexOf(l) + 1] ?? null;
@@ -563,18 +563,20 @@ function take(s: Play, midi: number, heard: number): Heard | null {
   }
   const beat = s.band ? (heard - s.band.zero) / s.band.spb : s.pos;
   if (s.band && beat < -0.6) return null;
-  const h = s.reader.play(midi, beat);
+  const h = s.reader.play(midi, beat, heard);
   if (!h) return null;
   const now = synth!.ctx.currentTime;
   if (h.kind === 'hit') {
-    s.stage.hit(h.note, h.perfect, s.reader.times);
-    const clean = s.reader.tries[h.note.index]!.clean;
+    const { clean } = s.reader.tries[h.note.index]!;
+    if (clean) s.stage.hit(h.note, h.perfect, s.reader.times);
+    else if (s.band) s.line = 'Only the written note';
     for (const p of h.note.pitches) remember(settings.progress, p.midi, clean);
-    s.line = '';
+    if (clean || !s.band) s.line = '';
     s.since = now;
     if (s.choice === 'slow') answer(s, h.note, now);
   } else if (h.kind === 'part') s.line = 'And the other one';
-  else if (s.choice === 'slow') {
+  else if (s.choice !== 'slow') s.stage.slip(NAMES[midi % 12]!);
+  else {
     synth!.fx('wrong');
     s.line = h.octave
       ? `Right letter. Go ${h.way > 0 ? 'up' : 'down'} an octave`
@@ -927,8 +929,8 @@ function drawResults(s: Results): void {
       ? 'Lights out'
       : s.boss !== null
         ? won
-          ? 'They danced!'
-          : 'Not charmed yet'
+          ? 'He danced!'
+          : 'Not dancing yet'
         : won
           ? 'Bravo!'
           : 'Nearly there',
@@ -1312,7 +1314,8 @@ function drawPlay(s: Play): void {
   }
   s.last = now;
   if (s.paused) Object.assign(text, { shout: 'Paused', line: 'Enter: go on   Esc: stop' });
-  else if (s.pos >= s.score.beats) text.shout = 'Bravo!';
+  else if (s.pos >= s.score.beats)
+    text.shout = s.boss !== null && s.reader.percent < PASS.boss ? 'He walks off' : 'Bravo!';
   if (s.choice === 'listen') text.line ??= 'Listening: follow the page';
   s.stage.draw(g, s.pos, text);
   if (!over) return;

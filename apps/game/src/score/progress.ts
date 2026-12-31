@@ -130,7 +130,7 @@ export function nextStep(
       case 'boss':
         return r.next
           ? { stage: null, label: `Next level: ${r.next}` }
-          : { stage: 'boss', label: 'Charm another boss' };
+          : { stage: 'boss', label: 'Meet another monster' };
     }
   if (stage === 'slow') return { stage, label: 'Try another slow one' };
   if (!r.down && r.percent >= 60) return { stage, label: `Again: aim for ${PASS[stage]}%` };

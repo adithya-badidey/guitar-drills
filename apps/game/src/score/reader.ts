@@ -19,10 +19,15 @@ const CHECKED = 1;
 const HEAL = 6;
 const HEAL_PERFECT = 8;
 const HURT = 12;
+/** Every wrong note costs this much, so a strum costs it for each string that isn't written. */
+const HURT_WRONG = 6;
+/** Notes this close together, in seconds, are one stroke of the hand. */
+const STRUM = 0.1;
 /** The dance floor: a few good notes bring someone on, and a miss costs one or two. */
 export const DANCERS = 19;
 const JOINS = 0.6;
 const LEAVES = 1.5;
+const LEAVES_WRONG = 0.5;
 
 export interface Try {
   state: 'open' | 'hit' | 'miss';
@@ -32,6 +37,10 @@ export interface Try {
   /** read right first time, with no help */
   clean: boolean;
   wrongs: number;
+  /** health already lost to wrong notes here, which a miss doesn't take again */
+  paid: number;
+  /** health it gave back when it was hit */
+  healed: number;
   helped: boolean;
   readonly got: Set<number>;
   /** when it began to ring and when it stopped, in quarter notes; none if never, or not yet */
@@ -58,6 +67,10 @@ export type Heard =
 export interface Stray {
   readonly beat: number;
   readonly midi: number;
+  /** the note it was counted against, whether it spoiled it, and the health it cost */
+  readonly index: number;
+  readonly spoils: boolean;
+  readonly cost: number;
 }
 
 export class Reader {
@@ -71,6 +84,8 @@ export class Reader {
   longest = 0;
   /** the note being waited for, when the page waits */
   cursor = 0;
+  /** the last note hit, and when, in seconds */
+  private last: { note: Note; at: number } | null = null;
 
   /**
    * `spb`: seconds to a quarter note. `waits`: no clock, the page waits for you.
@@ -88,6 +103,8 @@ export class Reader {
       perfect: false,
       clean: true,
       wrongs: 0,
+      paid: 0,
+      healed: 0,
       helped: false,
       got: new Set(),
       from: null,
@@ -106,14 +123,18 @@ export class Reader {
     return Math.min(WINDOW / this.spb, gap * 0.7);
   }
 
-  play(midi: number, beat: number): Heard | null {
+  /** `at`: when it was played, in seconds by any clock, to tell a strum from single notes. */
+  play(midi: number, beat: number, at = beat * this.spb): Heard | null {
     const { notes } = this.page;
     const wants = (n: Note) => n.pitches.some((p) => p.midi === midi);
+    // The rest of a strum belongs to the note it hit, never to the next one.
+    const { last } = this;
+    if (last && at - last.at < STRUM)
+      return wants(last.note) ? null : this.wrong(last.note, midi, beat, true);
     if (this.waits) {
       const n = notes[this.cursor];
       if (!n) return null;
-      if (wants(n)) return this.right(n, midi, 0);
-      return this.wrong(n, midi, n.beat);
+      return wants(n) ? this.right(n, midi, 0, at) : this.wrong(n, midi, n.beat, true);
     }
     let best: Note | null = null;
     let nearest: Note | null = null;
@@ -129,35 +150,63 @@ export class Reader {
       if (off <= this.reach(n) * this.spb && wants(n) && !t.got.has(midi) && closer(n, best))
         best = n;
     }
-    if (best) return this.right(best, midi, (beat - best.beat) * this.spb);
-    return nearest ? this.wrong(nearest, midi, beat) : null;
+    if (best) return this.right(best, midi, (beat - best.beat) * this.spb, at);
+    const due = nearest !== null && Math.abs(beat - nearest.beat) <= this.reach(nearest);
+    // A note that's still ringing may speak again.
+    if (!due && last && wants(last.note)) return null;
+    const against = nearest ?? last?.note;
+    return against ? this.wrong(against, midi, beat, due) : null;
   }
 
-  private right(n: Note, midi: number, off: number): Heard {
+  private right(n: Note, midi: number, off: number, at: number): Heard {
     const t = this.tries[n.index]!;
     t.got.add(midi);
     if (n.pitches.some((p) => !t.got.has(p.midi))) return { kind: 'part', note: n };
     t.state = 'hit';
+    this.last = { note: n, at };
+    this.cursor = n.index + 1;
     t.off = off;
     t.from = n.beat + off / this.spb;
-    t.perfect = Math.abs(off) <= PERFECT && t.wrongs === 0 && t.clean;
-    if (this.waits && !t.clean) this.streak = 0;
-    else this.streak++;
+    // With wrong notes around it, it wasn't read: it's marked, but earns nothing.
+    if (!t.clean) {
+      this.streak = 0;
+      return { kind: 'hit', note: n, perfect: false };
+    }
+    t.perfect = Math.abs(off) <= PERFECT;
+    this.streak++;
     this.longest = Math.max(this.longest, this.streak);
     this.dancers = Math.min(DANCERS, this.dancers < 1 ? 1 : this.dancers + JOINS);
     this.score += (t.perfect ? 150 : 100) * this.times;
-    this.cursor = n.index + 1;
-    this.hp = Math.min(100, this.hp + (t.perfect ? HEAL_PERFECT : HEAL));
+    const { hp } = this;
+    this.hp = Math.min(100, hp + (t.perfect ? HEAL_PERFECT : HEAL));
+    t.healed = this.hp - hp;
     return { kind: 'hit', note: n, perfect: t.perfect };
   }
 
-  private wrong(n: Note, midi: number, beat: number): Heard {
+  /** `spoils`: it was played in place of this note, or along with it. */
+  private wrong(n: Note, midi: number, beat: number, spoils: boolean): Heard {
     const t = this.tries[n.index]!;
-    t.wrongs++;
-    // A page that waits has no misses, so a wrong note is what hurts, once a note, but never fatally.
-    if (this.waits && t.wrongs === 1) this.hp = Math.max(HEAL, this.hp - HURT);
-    t.clean = false;
-    this.strays.push({ beat, midi });
+    const early = n.pitches.some((p) => p.midi === midi);
+    if (spoils && !early) {
+      // What it gave when it was hit goes back.
+      this.hp -= t.healed;
+      t.healed = 0;
+    }
+    let cost = early ? 0 : HURT_WRONG;
+    // A page that waits hurts once a note, and never fatally: there's time to look for it.
+    if (this.waits) cost = t.wrongs ? 0 : Math.max(0, Math.min(HURT, this.hp - HEAL));
+    if (spoils && !early) {
+      t.wrongs++;
+      t.clean = false;
+      t.perfect = false;
+      t.paid += cost;
+    }
+    if (!early) {
+      this.streak = 0;
+      this.dancers = Math.max(0, this.dancers - LEAVES_WRONG);
+    }
+    this.hp = Math.max(0, this.hp - cost);
+    this.strays.push({ beat, midi, index: n.index, spoils: spoils && !early, cost });
     const aim = n.pitches.find((p) => !t.got.has(p.midi)) ?? n.pitches[0]!;
     return {
       kind: 'wrong',
@@ -179,10 +228,13 @@ export class Reader {
   /** Takes back a wrong note that turned out to be the start of a slide or bend. */
   forgive(index: number, midi: number): void {
     const t = this.tries[index]!;
-    const at = this.strays.findLastIndex((s) => s.midi === midi);
-    if (t.state !== 'open' || !t.wrongs || at < 0) return;
-    this.strays.splice(at, 1);
+    const at = this.strays.findLastIndex((s) => s.midi === midi && s.index === index);
+    if (this.down || t.state !== 'open' || at < 0) return;
+    const [stray] = this.strays.splice(at, 1);
+    this.hp = Math.min(100, this.hp + stray!.cost);
+    if (!stray!.spoils) return;
     t.wrongs--;
+    t.paid -= stray!.cost;
     t.clean = !t.wrongs && !t.helped;
   }
 
@@ -239,7 +291,7 @@ export class Reader {
       t.state = 'miss';
       t.clean = false;
       this.streak = 0;
-      this.hp = Math.max(0, this.hp - HURT);
+      this.hp = Math.max(0, this.hp - Math.max(0, HURT - t.paid));
       this.dancers = Math.max(0, this.dancers - LEAVES);
       return true;
     });
@@ -253,9 +305,9 @@ export class Reader {
   get times(): number {
     return Math.min(4, 1 + Math.floor(this.streak / 8));
   }
-  /** How much is read so far, 0 to 100. Walking counts only first tries. */
+  /** How much is read so far, 0 to 100. Only clean notes count: right, with no wrong ones. */
   get percent(): number {
-    const read = this.tries.filter((t) => t.state === 'hit' && (!this.waits || t.clean)).length;
+    const read = this.tries.filter((t) => t.state === 'hit' && t.clean).length;
     return Math.floor((100 * read) / this.tries.length);
   }
   /** Notes to look at again, most missed first. */

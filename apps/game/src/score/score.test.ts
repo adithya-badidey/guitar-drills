@@ -154,16 +154,48 @@ describe('reading in time', () => {
     expect([lost.down, lost.hp]).toEqual([true, 0]);
     const walking = new Reader(long, 1, true);
     for (let i = 0; i < 24; i++) {
-      walking.play(61, 0);
-      walking.play(61, 0);
-      walking.play(60, 0);
+      walking.play(61, 0, i * 3);
+      walking.play(61, 0, i * 3 + 1);
+      walking.play(60, 0, i * 3 + 2);
     }
     expect(walking.down).toBe(false);
+  });
+  it('gives nothing for strumming the right note along with others', () => {
+    const open = ['E3', 'A3', 'D4', 'G4', 'B4', 'E5'].map(m);
+    const song = parseScore(text(Array(8).fill('G4q B4q E5q B4q').join(' | ')));
+    for (const waits of [false, true])
+      for (const strings of [open, [...open].reverse(), open.slice(3), open.slice(3).reverse()]) {
+        const r = new Reader(song, 0.8, waits);
+        for (const n of song.notes) {
+          strings.forEach((midi, i) => r.play(midi, n.beat + i * 0.015, n.beat * 0.8 + i * 0.012));
+          r.advance(n.beat + 0.6);
+          if (r.down) break;
+        }
+        expect(r.percent).toBe(0);
+        expect(r.down).toBe(!waits);
+      }
+  });
+  it('costs health for every wrong note, and no more than a miss for one in its place', () => {
+    const r = new Reader(page, 1, false);
+    r.play(m('B4'), 0);
+    expect(r.hp).toBe(94);
+    r.advance(0.5);
+    expect(r.hp).toBe(88);
+    r.play(m('D5'), 1);
+    expect(r.hp).toBe(96);
+    // A second string in the same stroke takes back what the note gave, and more.
+    r.play(m('G5'), 1.03);
+    expect([r.hp, r.streak, r.tries[1]!.clean, r.percent]).toEqual([82, 0, false, 0]);
+    // The last note speaking again is no mistake.
+    expect(r.play(m('D5'), 1.4)).toBeNull();
+    expect(r.hp).toBe(82);
+    expect(r.play(m('E5'), 2)).toMatchObject({ kind: 'hit', perfect: true });
   });
   it('forgives the start of a slide', () => {
     const r = new Reader(page, 1, false);
     r.play(m('B4'), 0);
     r.forgive(0, m('B4'));
+    expect(r.hp).toBe(100);
     expect(r.strays).toEqual([]);
     r.play(m('C5'), 0.1);
     expect(r.tries[0]).toMatchObject({ state: 'hit', clean: true });
@@ -221,12 +253,12 @@ describe('walking', () => {
   it('waits for the right note and counts only first tries', () => {
     const page = parseScore(text('C5q D5q E5h'));
     const r = new Reader(page, 1, true);
-    r.play(60, 0);
-    expect(r.play(64, 0)).toMatchObject({ kind: 'wrong', way: -1 });
+    r.play(60, 0, 0);
+    expect(r.play(64, 0, 1)).toMatchObject({ kind: 'wrong', way: -1 });
     expect(r.advance(50)).toEqual([]);
-    expect(r.play(62, 0)).toMatchObject({ kind: 'hit' });
+    expect(r.play(62, 0, 2)).toMatchObject({ kind: 'hit' });
     r.helped(2);
-    r.play(64, 0);
+    r.play(64, 0, 3);
     expect([r.cursor, r.percent]).toEqual([3, 33]);
   });
 });

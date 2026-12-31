@@ -3,16 +3,19 @@
  * are at the back; the floor in front is full of people the Hush has turned to stone. Good
  * notes wake them, one after another, and they all dance the same steps in time. Nothing
  * down here says which note comes next: only the page does.
+ *
+ * In a boss fight they start out dancing, until a monster turns up and they run. As you play
+ * well they edge back in, and he comes around, and in the end he's dancing with them.
  */
 import type { Fx } from '../audio/synth';
 import type { Player } from '../score/counterpoint';
 import type { Level } from '../score/levels';
 import type { Note, Score } from '../score/notation';
 import { DANCERS, type Hold, type Reader } from '../score/reader';
-import { ROUTINES, tellStory, type Move, type Story } from '../score/story';
+import { ROUTINES, tellStory, type Move, type Step, type Story } from '../score/story';
 import { drawText, textWidth } from './font';
 import { beatX, drawRow, PAPER, ROW_BASE, ROW_H, rowBeats, rowsOf, STEP } from './sheet';
-import { drawBig, drawDancer, drawHero, drawPlayer } from './sprites';
+import { drawDancer, drawHero, drawMonster, drawPlayer } from './sprites';
 import { drawWorld, H, THEMES, W, WORLD_H } from './world';
 
 const TOP = H - WORLD_H;
@@ -35,6 +38,11 @@ const SPOTS = [
   ...Array.from({ length: 9 }, (_, i) => ({ x: 28 + i * 25, y: 98 })),
   ...Array.from({ length: 10 }, (_, i) => ({ x: 15 + i * 25, y: 85 })),
 ].sort((a, b) => Math.abs(a.x - YOU) - Math.abs(b.x - YOU) || b.y - a.y);
+/** With a monster in the middle: the edges first, and closer to him as they dare. */
+const ROUND_HIM = SPOTS.filter((s) => Math.abs(s.x - YOU) > 15).reverse();
+/** When he arrives, and when they've seen him, in frames. */
+const ARRIVES = 24;
+const LANDS = 54;
 const CONFETTI = ['#f8d848', '#f06080', '#58c0e0', '#90d860', '#f8f8f0'];
 
 /** How many frames a move takes. The long ones last as long as their note. */
@@ -46,11 +54,11 @@ const LASTS: Record<Exclude<Move, 'windmill' | 'solo'>, number> = {
   glide: 18,
   twirl: 24,
 };
-/** The guests who won't dance: one for each song of a section, in the same order. */
+/** The monsters: one for each song of a section, in the same order. */
 export const BOSS_LIST = [
-  { sprite: 'duke', name: 'The grumpy duke', mouth: 11 },
-  { sprite: 'baroness', name: 'The ice baroness', mouth: 9 },
-  { sprite: 'clockwork', name: 'The clockwork giant', mouth: 8 },
+  { sprite: 'vampire', name: 'The vampire' },
+  { sprite: 'werewolf', name: 'The werewolf' },
+  { sprite: 'swamp', name: 'The swamp monster' },
 ] as const;
 export interface StageText {
   /** a big word over the dance */
@@ -80,7 +88,10 @@ export class Stage {
   /** how far in the Hush has come, in pixels */
   private hush = -12;
   private won = false;
-  private charmed = false;
+  /** how far the monster has come around: 0 to 3 */
+  private warmth = 0;
+  /** where everyone is, while a monster has them running */
+  private readonly places = ROUND_HIM.map((p) => p.x);
   private bits: Bit[] = [];
   private color = 0;
   private cheerAt = -99;
@@ -89,7 +100,6 @@ export class Stage {
   /** how many are dancing, and when the last one woke */
   private dancing = 0;
   private wokeAt = -99;
-  private met = false;
   private turning = false;
   private hp = 100;
   private hpText: { by: number; at: number } | null = null;
@@ -133,6 +143,14 @@ export class Stage {
     this.fx('gasp');
     this.fx('hush');
     if (this.reader.hp > 0 && this.reader.hp <= 30) this.fx('alarm');
+    this.move = null;
+    this.missAt = this.frame;
+  }
+  /** A wrong note: what it was, never what it should have been. */
+  slip(name: string): void {
+    // A strum is one stumble, whatever it costs.
+    if (this.frame - this.missAt > 8) this.fx('wrong');
+    this.said = { name, right: false, at: this.frame };
     this.move = null;
     this.missAt = this.frame;
   }
@@ -197,21 +215,14 @@ export class Stage {
     const phase = (((beat / pulse) % 1) + 1) % 1;
     const bounce = phase < 0.15 ? 2 : phase < 0.3 ? 1 : 0;
     const odd = Math.floor(beat / pulse) % 2 !== 0;
-    if (this.boss !== null) {
-      if (!this.met) {
-        this.met = true;
-        this.cheer(`${BOSS_LIST[this.boss]!.name}!`);
-        this.fx('boss');
-      }
-      this.guest(g, this.boss, beat, bounce, odd);
-    }
     this.platform(g, odd);
     for (const [k, [who, x]] of BAND.entries())
       drawPlayer(g, who, x, RISER - bounce, !reader.down, this.frame + k * 5);
     this.hero(g, beat);
-    this.floor(g, row, beat, bounce);
+    if (this.boss === null) this.floor(g, row, beat, bounce);
+    else this.fright(g, this.boss, row, beat, bounce);
     this.flying(g);
-    if (this.boss !== null && !this.won) this.mood(g);
+    if (this.boss !== null && !this.won && this.frame > LANDS) this.mood(g);
     this.darkness(g);
     g.restore();
 
@@ -358,9 +369,16 @@ export class Stage {
     }
   }
 
+  /** The step everyone is on. */
+  private step(row: number, beat: number): Step {
+    const routine = ROUTINES[this.story.routines[row]!]!;
+    const at = Math.floor((Math.max(0, beat) / this.score.meter.pulse) * 2 + 1e-6);
+    return routine[at % routine.length]!;
+  }
+
   /** Everyone on the floor: the woken all in step, the rest still stone. */
   private floor(g: CanvasRenderingContext2D, row: number, beat: number, bounce: number): void {
-    const { reader, score } = this;
+    const { reader } = this;
     const count = Math.min(DANCERS, Math.floor(reader.dancers + 1e-6));
     if (count > this.dancing) {
       this.wokeAt = this.frame;
@@ -369,9 +387,7 @@ export class Stage {
       if (count === DANCERS) this.cheer('Everybody dance!');
     }
     this.dancing = count;
-    const routine = ROUTINES[this.story.routines[row]!]!;
-    const at = Math.floor((Math.max(0, beat) / score.meter.pulse) * 2 + 1e-6);
-    const now = routine[at % routine.length]!;
+    const now = this.step(row, beat);
     // A miss throws everyone for a moment, together.
     const since = this.frame - this.missAt;
     const trip = since < 22 ? Math.round(Math.sin(since / 2) * 2) : 0;
@@ -395,22 +411,27 @@ export class Stage {
     }
   }
 
-  /** The guest who won't dance. Their bar fills to the percent that wins them over. */
-  private guest(
+  /** The monster in the middle, and the people he's scared away. */
+  private fright(
     g: CanvasRenderingContext2D,
     boss: number,
+    row: number,
     beat: number,
     bounce: number,
-    odd: boolean,
   ): void {
-    const { reader, score } = this;
-    const who = BOSS_LIST[boss]!;
+    const { reader, score, frame } = this;
+    const { sprite } = BOSS_LIST[boss]!;
+    if (frame === ARRIVES) this.fx('boss', boss + 1);
+    if (frame === LANDS) this.fx('gasp');
     const mood = Math.min(1, reader.percent / this.goal);
-    if (mood === 1 && !this.charmed) {
-      this.charmed = true;
-      this.cheer("They can't resist!");
-      this.fx('cheer');
+    // He listens, then can't help dancing, then he's one of them.
+    const warmth = mood === 1 ? 3 : mood >= 0.5 ? 2 : mood >= 0.25 ? 1 : 0;
+    if (warmth > this.warmth) {
+      this.cheer(['', 'Is he listening?', "He's dancing!", "He's one of us!"][warmth]!);
+      if (warmth > 1) this.fx('cheer');
+      if (warmth === 3) this.confetti(YOU, 60, 16);
     }
+    this.warmth = warmth;
     const final = score.notes.at(-1)!;
     const end = final.beat + final.beats;
     const over = beat >= end - 0.5 && !reader.tries.some((t) => t.state === 'open');
@@ -420,28 +441,74 @@ export class Stage {
         this.fx('ovation');
         for (let k = 0; k < 8; k++) this.rose();
       }
-      if (this.frame % 4 === 0) this.confetti(206 + Math.random() * 40, 30, 4);
+      if (frame % 4 === 0) this.confetti(YOU - 30 + Math.random() * 60, 50, 4);
     }
-    // Not charmed, they walk out.
-    const leave = over && mood < 1 ? Math.min(80, (beat - end + 0.5) * 60) : 0;
-    const since = this.frame - this.missAt;
-    const shake = since < 24 ? Math.round(Math.sin(since * 0.8) * 3) : 0;
-    // First a tapping foot, then swaying, then really dancing.
-    const sway = mood === 1 ? (odd ? 5 : -5) : mood > 0.5 ? (odd ? 2 : -2) : 0;
-    const hop = mood === 1 ? bounce * 3 : mood > 0.25 ? bounce : 0;
-    const x = 226 + sway + shake + leave;
-    const y = 74 - hop;
-    drawBig(g, who.sprite, x, y, 2);
-    // A frown, a straight face, a smile.
-    const curl = mood > 0.6 ? -2 : mood > 0.3 ? 0 : 2;
-    g.fillStyle = '#20142c';
-    const my = Math.round(y - 44 + who.mouth * 2);
-    g.fillRect(Math.round(x) - 5, my, 10, 2);
-    g.fillRect(Math.round(x) - 7, my + curl, 2, 2);
-    g.fillRect(Math.round(x) + 5, my + curl, 2, 2);
+
+    const since = frame - this.missAt;
+    const trip = since < 22 ? Math.round(Math.sin(since / 2) * 2) : 0;
+    const now = this.step(row, beat);
+    const count = reader.down
+      ? 0
+      : Math.min(ROUND_HIM.length, Math.round((reader.dancers * ROUND_HIM.length) / DANCERS));
+    ROUND_HIM.map((spot, i) => ({ ...spot, i }))
+      .sort((a, b) => a.y - b.y)
+      .forEach(({ x, y, i }) => {
+        const stays = frame < LANDS || i < count;
+        const goal = stays ? x : x < YOU ? -24 : W + 24;
+        const gap = goal - this.places[i]!;
+        this.places[i]! += Math.sign(gap) * Math.min(Math.abs(gap), stays ? 3 : 4);
+        const at = this.places[i]!;
+        if (at <= -20 || at >= W + 20) return;
+        if (Math.abs(gap) > 4) {
+          // Running: arms in the air when it's away from him.
+          const stride = (frame + i * 3) % 10 < 5;
+          drawDancer(g, stride ? (stays ? 'stand' : 'up') : 'kick', i, at, y - (stride ? 2 : 0), {
+            flip: gap > 0,
+            scale: 2,
+          });
+        } else if (beat < 0 || trip) {
+          const { pose, flip } = ROUTINES[0]![Math.floor(frame / 15) % 8]!;
+          const party = frame < ARRIVES;
+          drawDancer(g, party ? pose : 'stand', i, at + trip, y - bounce, {
+            flip: party && flip,
+            scale: 2,
+          });
+        } else
+          drawDancer(g, now.pose, i, at + now.dx, y - now.hop, {
+            flip: now.flip,
+            wide: now.wide,
+            scale: 2,
+          });
+      });
+
+    if (frame < ARRIVES) return;
+    // The vampire swoops down, the werewolf leaps in, and the swamp monster comes up.
+    const u = Math.min(1, (frame - ARRIVES) / (LANDS - ARRIVES));
+    let x = YOU + (sprite === 'werewolf' ? (1 - u) * 160 : 0);
+    let y = 98;
+    if (sprite === 'vampire') y -= (1 - u) * 110;
+    else if (sprite === 'werewolf') y -= Math.sin(u * Math.PI) * 40;
+    else y += (1 - u) * 60;
+    // Never won over, he slopes off.
+    if (over && mood < 1) x += (beat - end + 0.5) * 60;
+    const upset = since < 40 && warmth < 2;
+    if (warmth === 0 || upset || reader.down) {
+      const prowl = u < 1 ? 0 : Math.sin(frame / 22) * 14;
+      const shake = upset ? Math.round(Math.sin(frame) * 1.5) : 0;
+      drawMonster(g, sprite, 'loom', 'cross', x + prowl + shake, y - (frame % 30 < 15 ? 1 : 0));
+    } else if (warmth === 1 || trip || over) {
+      // Nodding along; or, at the end, hands in the air.
+      const joy = over && mood === 1;
+      const pose = joy && frame % 24 < 12 ? 'up' : 'stand';
+      drawMonster(g, sprite, pose, joy ? 'happy' : 'plain', x + trip, y - bounce);
+    } else {
+      // The same steps as everyone else, smaller until he lets go.
+      const much = warmth === 3 ? 1 : 0.5;
+      drawMonster(g, sprite, now.pose, 'happy', x + now.dx * much, y - now.hop * much, now);
+    }
   }
 
-  /** How charmed the guest is, in the corner of the stage. */
+  /** How far he's come around, in the corner of the stage. */
   private mood(g: CanvasRenderingContext2D): void {
     const mood = Math.min(1, this.reader.percent / this.goal);
     g.fillStyle = '#181028';

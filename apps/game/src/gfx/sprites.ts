@@ -177,79 +177,64 @@ const DANCER = {
     '.kkkkkkkkk.',
   ],
 };
-/** Left halves: they're the same on both sides. */
-const DUKE = [
-  '......kkkkk',
-  '......kvvvv',
-  '......kvvvv',
-  '......krrrr',
-  '...kkkkkkkk',
-  '....kssssss',
-  '....ksswkss',
-  '....ksskkss',
-  '....kssssss',
-  '....kkhhhhh',
-  '....khhksss',
-  '.....ksssss',
-  '...kkkkkkkk',
-  '..kvvvvwwww',
-  '.kvvvvvwwww',
-  '.kvvkvvvwwy',
-  '.kvvkvvvwww',
-  '.kvvkvvvwwy',
-  '..kskvvvvvv',
-  '...kkvvvvvv',
-  '....kpppkpp',
-  '....kkkkkkk',
-];
-const BARONESS = [
-  '.....kkkkkk',
-  '...kkwwwwww',
-  '..kwwwwwwww',
-  '..kwwwmwwww',
-  '..kwwkkkkkk',
-  '..kwkssssss',
-  '..kwksswkss',
-  '..kwksskkss',
-  '...kkssssss',
-  '.....kkssss',
-  '......kkkkk',
-  '....kklllll',
-  '...kllLlyll',
-  '..kslkLllll',
-  '..kskkkllll',
-  '...kk.kllll',
-  '....kkLLLLL',
-  '...klllllll',
-  '..kllLllLll',
-  '.kllLllLllL',
-  '.klllllllll',
-  '.kkkkkkkkkk',
-];
-const CLOCKWORK = [
-  '..........k',
-  '.........ky',
-  '..........k',
-  '....kkkkkkk',
-  '....kmmmmmm',
-  '....kmkkkmm',
-  '....kmkykmm',
-  '....kmkkkmm',
-  '....kmmmmmm',
-  '....kmmmmmm',
-  '....kkkkkkk',
-  '.......kmmm',
-  '..kkkkkkkkk',
-  '.kmmkoooooo',
-  '.kmmkookkkk',
-  '.kmmkookyyy',
-  '.kmkkookyky',
-  '.kLkkookkkk',
-  '..kk.kooooo',
-  '.....kkkkkk',
-  '.....kmmk..',
-  '....kkkkk..',
-];
+/** Heads and bodies, left halves: they're the same on both sides. Limbs are drawn to the pose. */
+const MONSTERS = {
+  vampire: [
+    '....kkkkk',
+    '...kHHHHH',
+    '...kHHHHH',
+    '..kkHsssH',
+    '..kssssss',
+    '...kssess',
+    '...kssess',
+    '...ksssss',
+    '...kkssss',
+    '.kkvkkkkk',
+    'kvvvrkwww',
+    'kvvvrwwwy',
+    'kvvvrwwww',
+    'kvvvrwwwy',
+    'kvvvvpppp',
+    'kkkkkkkkk',
+  ],
+  werewolf: [
+    '..kk.....',
+    '..kfk..kk',
+    '..kffkkff',
+    '..kffffff',
+    '..kffffff',
+    '..kffefff',
+    '..kffefff',
+    '..kffFFFk',
+    '..kkfFFFF',
+    '..kkkkFFF',
+    '.kffkkkkk',
+    'kffffFFFF',
+    'kffffFFFF',
+    'kkffffFFF',
+    '.kkpppppp',
+    '.kkkkkkkk',
+  ],
+  swamp: [
+    '.....k.kk',
+    '....kgkgg',
+    '...kggggg',
+    '..kgGGGGG',
+    '..kGGGGGG',
+    '..kGGGeGG',
+    '..kGGGeGG',
+    '..kGGGGGG',
+    '..kkGGGGG',
+    '..kGGGGGG',
+    '.kGgGGLLL',
+    'kGGgGLLLL',
+    'kGgGGLLLL',
+    'kGGGgGLLL',
+    '.kGgGGggG',
+    '.kkkkkkkk',
+  ],
+};
+const FUR = { ...PALETTE, H: '#3c3054', e: '#f8f8f0', f: '#8a5a3c', F: '#d0a070' };
 
 function bake(
   rows: readonly string[],
@@ -276,23 +261,103 @@ const hero = Object.fromEntries(
   Object.entries(LEGS).map(([k, legs]) => [k, bake([...TOP, ...legs])]),
 );
 const both = (half: readonly string[]) => half.map((r) => r + [...r].reverse().join(''));
-const big = {
-  duke: bake(both(DUKE)),
-  baroness: bake(both(BARONESS)),
-  clockwork: bake(both(CLOCKWORK)),
+const monsters = {
+  vampire: bake(both(MONSTERS.vampire), { ...FUR, s: '#d4dcec' }),
+  werewolf: bake(both(MONSTERS.werewolf), FUR),
+  swamp: bake(both(MONSTERS.swamp), FUR),
 };
-/** Draws something large, scaled up in whole steps, standing at y and centred on x. */
-export function drawBig(
+export type Monster = keyof typeof monsters;
+/** Sleeve or fur, hand, leg. */
+const LIMBS: Record<Monster, readonly [string, string, string]> = {
+  vampire: ['#5c3c88', '#d4dcec', '#4858a8'],
+  werewolf: ['#8a5a3c', '#d0a070', '#8a5a3c'],
+  swamp: ['#8fd05a', '#a0f0c8', '#3f8f4a'],
+};
+/** Where the left and right hands are from their shoulders. */
+const HANDS: Record<MonsterPose, readonly [number, number, number, number]> = {
+  loom: [-7, -7, 7, -7],
+  stand: [-2, 5, 2, 5],
+  up: [-4, -9, 4, -9],
+  kick: [-7, 0, 7, 0],
+  point: [-3, 4, 7, -7],
+  squat: [-6, 3, 6, 3],
+};
+export type MonsterPose = 'loom' | 'stand' | 'up' | 'kick' | 'point' | 'squat';
+
+/** Draws a monster, twice the size of its pixels, with his feet at y. */
+export function drawMonster(
   g: CanvasRenderingContext2D,
-  what: keyof typeof big,
+  who: Monster,
+  pose: MonsterPose,
+  face: 'cross' | 'plain' | 'happy',
   x: number,
   y: number,
-  scale = 1,
+  { flip = false, wide = 1 }: { flip?: boolean; wide?: number } = {},
 ): void {
-  const s = big[what];
-  const w = s.width * scale;
-  const h = s.height * scale;
-  g.drawImage(s, Math.round(x - w / 2), Math.round(y - h), w, h);
+  const [sleeve, hand, leg] = LIMBS[who];
+  const dark = '#20142c';
+  g.save();
+  g.translate(Math.round(x), Math.round(y));
+  g.scale(2 * wide * (flip ? -1 : 1), 2);
+  const px = (dx: number, dy: number, w: number, h: number, color: string) => {
+    g.fillStyle = color;
+    g.fillRect(dx, dy, w, h);
+  };
+  const low = pose === 'squat' ? 1 : 3;
+  const top = -16 - low;
+  // Feet: apart when low, one out for a kick.
+  const feet = pose === 'kick' ? [-4, 7] : pose === 'squat' ? [-6, 6] : [-4, 4];
+  feet.forEach((fx, i) => {
+    const lift = pose === 'kick' && i === 1 ? 2 : 0;
+    if (lift) px(3, -5, 5, 4, dark);
+    px(fx - 3, -4 - lift, 6, 4, dark);
+    px(fx - 2, -4 - lift, 4, 3, leg);
+  });
+  // Arms, and the vampire's cape hanging from them.
+  const [lx, ly, rx, ry] = HANDS[pose];
+  for (const [from, dx, dy] of [
+    [-7, lx, ly],
+    [7, rx, ry],
+  ] as const) {
+    const shoulder = top + 11;
+    const n = Math.max(Math.abs(dx), Math.abs(dy));
+    const at = (k: number) =>
+      [from + Math.round((dx * k) / n), shoulder + Math.round((dy * k) / n)] as const;
+    if (who === 'vampire' && pose !== 'stand')
+      for (let k = 0; k <= n; k++) {
+        const [ax, ay] = at(k);
+        const hem = top + 15 - Math.round((k / n) * 3) + (k % 3 === 1 ? 1 : 0);
+        if (hem > ay) {
+          px(ax - 1, ay, 2, hem - ay + 1, dark);
+          px(ax - 1, ay, 2, hem - ay, '#a83048');
+        }
+      }
+    for (let k = 0; k <= n; k++) px(at(k)[0] - 2, at(k)[1] - 2, 4, 4, dark);
+    for (let k = 0; k <= n; k++) px(at(k)[0] - 1, at(k)[1] - 1, 2, 2, k > n - 2 ? hand : sleeve);
+    if (pose === 'loom')
+      for (const c of [-2, 0, 2]) px(at(n)[0] + c - 0.5, at(n)[1] - 4, 1, 2, '#f8f8f0');
+  }
+  g.drawImage(monsters[who], -9, top);
+  // The face says how he's taking it.
+  for (const side of [0, 1]) {
+    const m = (dx: number) => (side ? -dx - 1 : dx);
+    if (face === 'cross') {
+      px(m(-3), top + 5, 1, 2, '#f04858');
+      px(m(-5), top + 3, 1, 1, dark);
+      px(m(-4), top + 4, 1, 1, dark);
+      px(m(-3), top + 4, 1, 1, dark);
+      px(m(-3), top + 9, 1, 1, dark);
+    } else {
+      px(m(-3), top + 6, 1, 1, dark);
+      if (face === 'happy') px(m(-3), top + 7, 1, 1, dark);
+    }
+  }
+  px(-2, top + 8, 4, face === 'plain' ? 1 : 2, dark);
+  if (face !== 'plain') {
+    px(-2, top + 8, 1, 1, '#f8f8f0');
+    px(1, top + 8, 1, 1, '#f8f8f0');
+  }
+  g.restore();
 }
 
 /** Hair, top, bottom. */

@@ -283,9 +283,18 @@ export class Synth {
         zap(0.1, 51, 40, 0.8, 0.07, 'sine');
         break;
       case 'boss':
-        // Harrumph.
-        zap(0, 43, 40, 0.16, 0.18, 'sawtooth');
-        zap(0.2, 41, 34, 0.35, 0.18, 'sawtooth');
+        // One for each monster: a creeping organ, a howl, and something wet.
+        if (size === 1)
+          [57, 56, 57, 51].forEach((m, k) => {
+            zap(k * 0.13, m, m, k === 3 ? 0.7 : 0.11, 0.1, 'square');
+            zap(k * 0.13, m - 12, m - 12, k === 3 ? 0.7 : 0.11, 0.1, 'sawtooth');
+          });
+        else if (size === 2) {
+          zap(0, 57, 69, 0.35, 0.14, 'triangle');
+          zap(0.33, 69, 68, 0.45, 0.14, 'triangle');
+          zap(0.76, 68, 58, 0.4, 0.12, 'triangle');
+        } else
+          for (let k = 0; k < 5; k++) zap(k * 0.13, 34 + (k % 2) * 5, 48 + k, 0.11, 0.2, 'sine');
         break;
       case 'page':
         hiss(0, 0.14, 0.12, 'highpass', 5000);
