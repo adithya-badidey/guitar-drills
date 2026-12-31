@@ -51,13 +51,15 @@ fit();
 const BEND_RANGES = [2, 3, 5, 7, 12, 24];
 const CHOICES = [...STAGES, 'listen'] as const;
 type Choice = (typeof CHOICES)[number];
+/** What the guitar's delay is taken to be until it's tested, in seconds. */
+const UNTESTED = 0.03;
 const evenMix = () =>
   Object.fromEntries(INSTRUMENTS.map((who) => [who, 7])) as Record<Instrument, number>;
 const settings = {
   /** play your guitar's notes through the game's synth too */
   guitarSound: false,
   /** how late the guitar's notes arrive, in seconds, from the timing check */
-  delay: 0.03,
+  delay: UNTESTED,
   /** how long the guitar's notes can be followed, in seconds, from the hold test; 0 is not at all */
   follows: null as number | null,
   /** the pickup's Bend Range setting, in semitones */
@@ -404,6 +406,14 @@ const MENU: readonly (readonly [label: string, what: string, go: () => void])[] 
   ['Timing', "Test the guitar's delay", timing],
   ['Holds', 'Test how long it can follow a note', holding],
 ];
+/** What a test last found, in a few letters, to go under its name. */
+function found(label: string): string {
+  const { delay, follows } = settings;
+  if (label === 'Timing') return delay === UNTESTED ? 'unset' : `${Math.round(delay * 1000)} ms`;
+  if (label !== 'Holds') return '';
+  if (follows === null) return 'unset';
+  return follows === 60 ? 'all' : follows ? `${follows.toFixed(1)} s` : 'off';
+}
 const menuRow = (label: string) => LEVELS.length + MENU.findIndex(([l]) => l === label);
 const COLS = 4;
 type Card = Extract<Screen, { name: 'card' }>;
@@ -841,7 +851,7 @@ setInterval(() => {
 // --- Drawing --------------------------------------------------------------
 const MAP_Y = 24;
 const MAP_STEP = 46;
-const MENU_Y = 210;
+const MENU_Y = 204;
 const MENU_W = 42;
 /** Small letters, for descriptions. */
 const dim = { color: '#a8a0c8', shadow: null, lower: true } as const;
@@ -878,29 +888,30 @@ function drawMap(row: number): void {
   });
   const l = LEVELS[row];
   const m = l && levelOf(settings.progress, l.id);
-  drawText(g, l ? l.place : (MENU[row - LEVELS.length]?.[1] ?? ''), W / 2, 166, {
+  drawText(g, l ? l.place : (MENU[row - LEVELS.length]?.[1] ?? ''), W / 2, 162, {
     ...gold,
     align: 'center',
     lower: !l,
   });
   if (l && m) {
-    drawText(g, l.teaches, W / 2, 177, { ...dim, align: 'center' });
+    drawText(g, l.teaches, W / 2, 172, { ...dim, align: 'center' });
     drawText(
       g,
       `Next: ${STAGE_TEXT[stageFor(m)][0]}   Bosses ${m.beaten.length}/${BOSSES}`,
       W / 2,
-      188,
+      182,
       {
         ...plain,
         align: 'center',
       },
     );
     if (guitar.state.kind !== 'connected')
-      drawText(g, guitarLine(), W / 2, 198, { ...dim, align: 'center' });
-  } else drawText(g, guitarLine(), W / 2, 180, { ...plain, align: 'center' });
+      drawText(g, guitarLine(), W / 2, 192, { ...dim, align: 'center' });
+  } else drawText(g, guitarLine(), W / 2, 176, { ...plain, align: 'center' });
   MENU.forEach(([label], i) => {
     const on = row === LEVELS.length + i;
     drawText(g, label, 2 + (i + 0.5) * MENU_W, MENU_Y, { ...(on ? gold : plain), align: 'center' });
+    drawText(g, found(label), 2 + (i + 0.5) * MENU_W, MENU_Y + 11, { ...dim, align: 'center' });
     if (on) {
       g.fillStyle = '#f8d848';
       g.fillRect(4 + i * MENU_W, MENU_Y + 9, MENU_W - 4, 1);
