@@ -310,10 +310,10 @@ const MENU: readonly (readonly [string, () => void])[] = [
 const COLS = 4;
 type Card = Extract<Screen, { name: 'card' }>;
 const SPEED_TEXT: Record<Choice, readonly [string, string]> = {
-  walk: ['Walk', 'It waits for you. 1 star at most.'],
-  slow: ['Slow', 'With the band, at 70%. 2 stars.'],
-  full: ['Full', 'With the band. All 3 stars.'],
-  listen: ['Listen', 'Hear it played. Follow the page.'],
+  walk: ['Walk', 'Waits for you. Up to 1 star.'],
+  slow: ['Slow', 'Band at 70%. Up to 2 stars.'],
+  full: ['Full', 'Band at 100%. Up to 3 stars.'],
+  listen: ['Listen', 'Hear it played. No stars.'],
 };
 const cardRows: readonly {
   label: (c: Card) => string;
@@ -606,9 +606,10 @@ canvas.addEventListener('pointerdown', (e) => {
       return pressMap(line * COLS + col);
     }
     case 'card': {
-      const i = Math.floor((y - CARD_Y + 3) / 12);
+      // A row's description belongs to it.
+      const i = y < CARD_Y - 3 ? -1 : CARD_ROWS.findLastIndex((at) => y >= CARD_Y + at - 3);
       const row = cardRows[i];
-      if (!row) return y > 210 ? back() : undefined;
+      if (!row) return undefined;
       s.blip();
       screen.row = i;
       return row.go(screen);
@@ -752,7 +753,9 @@ function drawLesson(notes: readonly Pitch[], top: number, sharps = 0): void {
   drawText(g, 'String', 14, top + 63, { color: '#806c68', shadow: null });
   drawText(g, '& fret'.replace('&', '+'), 14, top + 73, { color: '#806c68', shadow: null });
 }
-const CARD_Y = 144;
+const CARD_Y = 143;
+/** Each row's place, leaving room for a line about the music and the speed. */
+const CARD_ROWS = [0, 23, 46];
 function drawCard(c: Card): void {
   const m = levelOf(settings.progress, c.level.id);
   g.fillStyle = '#181028';
@@ -762,25 +765,19 @@ function drawCard(c: Card): void {
   drawText(g, c.level.piece, W / 2, 25, { ...plain, align: 'center' });
   drawLesson(c.level.fresh.map(parsePitch), 37);
   drawText(g, c.level.teaches, W / 2, 128, { align: 'center' });
-  box(36, CARD_Y - 6, 184, 58);
+  box(28, CARD_Y - 6, 200, 65);
   cardRows.forEach((r, i) => {
-    const y = CARD_Y + i * 12;
-    if (i === c.row && frame % 40 < 28) drawText(g, '▶', 42, y, gold);
-    drawText(g, r.label(c), 52, y, i === c.row ? gold : plain);
+    const y = CARD_Y + CARD_ROWS[i]!;
+    if (i === c.row && frame % 40 < 28) drawText(g, '▶', 32, y, gold);
+    drawText(g, r.label(c), 40, y, i === c.row ? gold : plain);
   });
-  drawText(
-    g,
-    c.row === 0
-      ? c.page
-        ? 'New music, never the same twice'
-        : 'The same every time'
-      : SPEED_TEXT[c.choice][1],
-    W / 2,
-    CARD_Y + 39,
-    { ...dim, align: 'center' },
-  );
+  const about = [
+    c.page ? 'New music every time' : 'The same every time',
+    SPEED_TEXT[c.choice][1],
+  ];
+  about.forEach((t, i) => drawText(g, t, 40, CARD_Y + CARD_ROWS[i]! + 10, dim));
   drawHero(g, `run${(frame >> 3) % 4}`, 20, H - WORLD_H + FLOOR);
-  stars(m.stars, 226, 200);
+  stars(m.stars, 230, 205);
 }
 const RESULT_Y = 197;
 const RESULT_STEP = 10;
