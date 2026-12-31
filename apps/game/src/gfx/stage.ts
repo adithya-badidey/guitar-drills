@@ -1,7 +1,8 @@
 /**
  * The play screen: two rows of sheet music on top, and below them the same row as a
  * battle. Every note is an enemy straight under its place on the page, as high as it is
- * written, and as big as it is long.
+ * written, and as big as it is long. It also sends a bullet, high or low like the note,
+ * which reaches the hero on its beat: read the note and they dodge it in style.
  */
 import type { Level } from '../score/levels';
 import type { Note, Score } from '../score/notation';
@@ -28,6 +29,21 @@ interface Blast {
   readonly row: number;
   readonly at: number;
 }
+type Stunt = 'flip' | 'slide' | 'lean' | 'swing' | 'roll' | 'dash' | 'spin' | 'stomp';
+/** How many frames a stunt takes. */
+const LASTS: Record<Stunt, number> = {
+  flip: 26,
+  slide: 22,
+  lean: 24,
+  swing: 18,
+  roll: 16,
+  dash: 14,
+  spin: 22,
+  stomp: 14,
+};
+/** Bullets: how far ahead of the hero they meet, and pixels to a beat. */
+const MEET = 11;
+const SPEED = 64;
 export interface StageText {
   /** a big word over the battle */
   readonly shout?: string;
@@ -37,8 +53,12 @@ export interface StageText {
 
 export class Stage {
   private frame = 0;
+  private heroX = 0;
   private heroY = FLOOR;
-  private down = false;
+  private stunt: { kind: Stunt; at: number; note: Note } | null = null;
+  /** tanks already finished off */
+  private readonly wrecked = new Set<number>();
+  private readonly range: readonly [low: number, high: number];
   private blasts: Blast[] = [];
   private shots: { x: number; y: number; at: number; power: number }[] = [];
   private color = 0;
@@ -51,7 +71,28 @@ export class Stage {
     readonly level: Level,
     readonly score: Score,
     readonly reader: Reader,
-  ) {}
+  ) {
+    const steps = score.notes.flatMap((n) => n.pitches.map((p) => p.step));
+    this.range = [Math.min(...steps), Math.max(...steps)];
+  }
+
+  /** 0 low, 1 middle or 2 high, within this page's own range. */
+  private tier(n: Note): number {
+    const [low, high] = this.range;
+    const step = Math.max(...n.pitches.map((p) => p.step));
+    return Math.min(2, Math.floor(((step - low) / (high - low + 1)) * 3));
+  }
+  /** The move that suits a note: over low bullets, under high ones, and quick for quick notes. */
+  private stuntFor(n: Note): Stunt {
+    if (n.beats >= 3) return 'stomp';
+    if (n.pitches.length > 1) return 'spin';
+    const turn = n.index % 2;
+    const tier = this.tier(n);
+    if (n.beats < 1) return (['roll', 'dash'] as const)[turn]!;
+    if (tier === 0) return 'flip';
+    if (tier === 2) return 'slide';
+    return n.beats >= 2 || turn ? 'swing' : 'lean';
+  }
 
   private rowAt(beat: number): number {
     return Math.max(
@@ -73,7 +114,7 @@ export class Stage {
       this.shots.push({ x, y, at: this.frame, power });
       this.blasts.push({ x, y, size, row, at: this.frame + i * 3 });
       // Long notes go off again and again, for as long as they last.
-      for (let k = 1; k < n.beats * 2 && n.beats >= 2; k++)
+      for (let k = 1; k < n.beats * 2 && n.beats >= 2 && n.beats < 3; k++)
         this.blasts.push({
           x: x + ((k * 7) % 15) - 7,
           y: y - ((k * 5) % 11) + 3,
@@ -83,7 +124,7 @@ export class Stage {
         });
     });
     if (n.beats >= 2) this.shake = Math.min(6, 2 + n.beats);
-    this.down = false;
+    this.stunt = { kind: this.stuntFor(n), at: this.frame, note: n };
     const { streak } = this.reader;
     if (streak > 0 && streak % 8 === 0 && streak <= 24)
       this.cheer(['Double shot!', 'Triple shot!', 'Full power!'][streak / 8 - 1]!);
@@ -94,7 +135,7 @@ export class Stage {
     this.cheerAt = this.frame;
   }
   miss(): void {
-    this.down = true;
+    this.stunt = null;
     this.hurtAt = this.frame;
   }
 
@@ -129,8 +170,10 @@ export class Stage {
 
     const run = beatX(score, Math.min(beat, score.beats), row) - BEHIND;
     const x = turn ? run + (beatX(score, (row + 1) * per, row + 1) - BEHIND - run) * turn : run;
-    this.hero(g, Math.max(14, x), beat);
-    this.fire(g, Math.max(14, x), row, turn);
+    this.heroX = Math.max(14, x);
+    this.bullets(g, row, turn, beat);
+    this.hero(g, row, turn, beat);
+    this.fire(g, row, turn);
     g.restore();
 
     this.hud(g, bounce);
@@ -241,7 +284,10 @@ export class Stage {
           g.fillRect(x0 + i, y, Math.min(6, width - i), 2);
         }
       }
-      if (!lit) {
+      // A tank holds out while the hero stomps on it, for as long as the note lasts.
+      const tank = lit && n.beats >= 3 && !this.wrecked.has(n.index);
+      if (tank && beat >= n.beat + n.beats - 0.5) this.wreck(n, x, y, row);
+      if (!lit || tank) {
         for (const p of n.pitches) {
           const foe = foeFor(n.beats);
           const fy = 78 - (p.step + 7) * STEP - (foe === 'flier' ? 3 : 1) - bounce;
@@ -263,51 +309,209 @@ export class Stage {
         });
       }
     }
-    // Rests: fire passes overhead, so stay down.
-    for (const m of score.marks) {
-      if (m.note !== null || m.beat < row * per || m.beat >= (row + 1) * per) continue;
-      const p = (beat - m.beat) / m.beats;
-      if (p < -0.4 || p > 1) continue;
-      const x =
-        beatX(score, m.beat + m.beats, row) -
-        p * (beatX(score, m.beat + m.beats, row) - beatX(score, m.beat, row) + 60);
-      g.fillStyle = '#f8f8f0';
-      g.fillRect(Math.round(x), Math.round(this.heroY - 19), 7, 2);
-      g.fillStyle = '#f08050';
-      g.fillRect(Math.round(x) + 7, Math.round(this.heroY - 19), 5, 2);
-    }
     g.restore();
   }
 
-  private hero(g: CanvasRenderingContext2D, x: number, beat: number): void {
+  private wreck(n: Note, x: number, y: number, row: number): void {
+    this.wrecked.add(n.index);
+    this.shake = 6;
+    for (let k = 0; k < 5; k++)
+      this.blasts.push({
+        x: x + k * 6 - 12,
+        y: y - 5 - (k % 2) * 6,
+        size: 13,
+        row,
+        at: this.frame + k * 3,
+      });
+  }
+
+  private bullets(g: CanvasRenderingContext2D, row: number, turn: number, beat: number): void {
     const { score, reader } = this;
-    const now = score.notes.findLast((n) => n.beat <= beat + 1e-6);
-    const next = score.notes[now ? now.index + 1 : 0];
-    const missed = now && reader.tries[now.index]!.state === 'miss';
-    let aim = !now || missed || this.down ? FLOOR : this.ledgeY(now);
+    const shell = (x: number, y: number, size: number) => {
+      const l = Math.round(x);
+      const t = Math.round(y);
+      g.fillStyle = '#181028';
+      g.fillRect(l - 1, t - 1, size + 4, size + 2);
+      g.fillStyle = '#f08050';
+      g.fillRect(l, t, size + 2, size);
+      g.fillStyle = '#f8f8d0';
+      g.fillRect(l, t, 2, size);
+      // A trail behind it.
+      g.fillStyle = '#a85838';
+      g.fillRect(l + size + 4, t + (size >> 1), 4, 1);
+    };
+    for (const n of score.notes) {
+      const away = n.beat - beat;
+      if (away > 2.2 || away < -1.6) continue;
+      const t = reader.tries[n.index]!;
+      if (t.state === 'miss') continue;
+      // A guitar swing sends it straight back.
+      if (t.state === 'hit' && this.stuntFor(n) === 'swing') continue;
+      // Not read yet: it hangs in the air, just short of the hero.
+      const ahead = t.state === 'open' ? Math.max(0, away) * SPEED : away * SPEED * 1.6;
+      const x = this.heroX + MEET + ahead;
+      const y = FLOOR - [6, 13, 19][this.tier(n)]!;
+      shell(x, y + (t.state === 'open' && away <= 0 ? this.frame % 2 : 0), n.beats >= 2 ? 4 : 3);
+    }
+    // A rest brings a volley overhead: stay down.
+    for (const m of score.marks) {
+      if (m.note !== null || turn || this.rowAt(m.beat) !== row) continue;
+      const p = beat - m.beat;
+      if (p < -0.6 || p > m.beats) continue;
+      for (let k = 0; k < 4; k++)
+        shell(this.heroX + 70 - p * 110 + k * 22, FLOOR - 21 - (k % 2) * 4, 3);
+    }
+  }
+
+  private hero(g: CanvasRenderingContext2D, row: number, turn: number, beat: number): void {
+    const { score, reader } = this;
+    const x = this.heroX;
+    this.heroY = FLOOR;
+    const hurt = this.frame - this.hurtAt;
+    if (hurt < 26) {
+      // Knocked flat, then back up.
+      if (hurt % 4 < 3)
+        drawHero(
+          g,
+          'jump',
+          x - Math.min(6, hurt),
+          FLOOR - Math.max(0, 6 - Math.abs(hurt - 6)) + (hurt > 8 ? 5 : 0),
+          { turn: 3 },
+        );
+      return;
+    }
+    const s = this.stunt;
+    if (s?.kind === 'stomp' && this.stomp(g, s.note, s.at, row, turn, beat)) return;
+    const age = s ? this.frame - s.at : 99;
+    if (s && s.kind !== 'stomp' && age < LASTS[s.kind]) {
+      const u = age / LASTS[s.kind];
+      const arc = 4 * u * (1 - u);
+      const dust = () => {
+        g.fillStyle = '#d8d0e0';
+        for (let k = 0; k < 4; k++)
+          g.fillRect(Math.round(x - 10 - k * 4 - age / 2), FLOOR - 2 - ((k * 3 + age) % 5), 2, 2);
+      };
+      switch (s.kind) {
+        case 'flip':
+          this.heroY = FLOOR - Math.round(30 * arc);
+          drawHero(g, 'jump', x, this.heroY, { turn: Math.floor(u * 4) });
+          return;
+        case 'slide':
+          dust();
+          // On their back, feet first, under the bullet.
+          drawHero(g, 'jump', x + Math.round(8 * arc), FLOOR + 4, { turn: 3 });
+          return;
+        case 'lean':
+          drawHero(g, 'idle', x, FLOOR, { lean: Math.round(13 * Math.min(1, arc * 1.4)) });
+          return;
+        case 'roll':
+          dust();
+          drawHero(g, 'duck', x, FLOOR + (Math.floor(u * 4) % 2 ? 3 : 0), {
+            turn: Math.floor(u * 4),
+          });
+          return;
+        case 'dash':
+          for (let k = 3; k > 0; k--) {
+            g.globalAlpha = 0.2 * (4 - k);
+            drawHero(g, 'run0', x + 12 * arc - k * 7, FLOOR);
+          }
+          g.globalAlpha = 1;
+          drawHero(g, 'run0', x + 12 * arc, FLOOR);
+          return;
+        case 'spin':
+          this.heroY = FLOOR - Math.round(20 * arc);
+          drawHero(g, 'jump', x, this.heroY, { turn: Math.floor(u * 8) });
+          g.fillStyle = '#f8d848';
+          for (let k = 0; k < 8; k++) {
+            const a = k * 0.785 + age / 3;
+            g.fillRect(
+              Math.round(x + Math.cos(a) * (8 + age)),
+              Math.round(this.heroY - 10 + Math.sin(a) * (8 + age)),
+              2,
+              2,
+            );
+          }
+          return;
+        case 'swing':
+          drawHero(g, u < 0.3 ? 'idle' : 'run0', x + (u < 0.3 ? -2 : 3), FLOOR, {
+            lean: u < 0.3 ? 4 : -4,
+          });
+          // The sweep of the guitar.
+          g.fillStyle = age % 2 ? '#ffffff' : '#f8d848';
+          for (let k = 0; k < 14; k++) {
+            const a = -1.9 + 2.9 * Math.min(1, u * 1.6) - k * 0.09;
+            for (const reach of [15, 17])
+              g.fillRect(
+                Math.round(x + 2 + Math.cos(a) * reach),
+                Math.round(FLOOR - 10 + Math.sin(a) * reach),
+                2,
+                2,
+              );
+          }
+      }
+      return;
+    }
+    const next = score.notes.find((n) => reader.tries[n.index]!.state === 'open');
     const resting = score.marks.some(
       (m) => m.note === null && beat >= m.beat && beat < m.beat + m.beats,
     );
-    // Leap for the next ledge just before its beat.
-    const until = next ? next.beat - beat : 9;
-    const lead = 0.35;
-    let air = false;
-    if (next && until < lead && !this.down && !reader.walk) {
-      const u = 1 - until / lead;
-      aim = aim + (this.ledgeY(next) - aim) * u - 12 * 4 * u * (1 - u) * 0.6;
-      air = true;
-      this.heroY = aim;
-    } else this.heroY += (aim - this.heroY) * 0.3;
-    if (Math.abs(aim - this.heroY) > 3) air = true;
-    const hurt = this.frame - this.hurtAt < 24;
-    if (hurt && this.frame % 4 < 2) return;
-    const still = beat < 0 || (reader.walk && until < 0.02);
-    const pose = air ? 'jump' : resting ? 'duck' : still ? 'idle' : `run${(this.frame >> 2) % 4}`;
-    drawHero(g, pose, x, this.heroY);
+    const still = beat < 0 || (reader.walk && !!next && next.beat - beat < 0.02);
+    const pose = resting ? 'duck' : still ? 'idle' : `run${(this.frame >> 2) % 4}`;
+    drawHero(g, pose, x, FLOOR);
   }
 
-  private fire(g: CanvasRenderingContext2D, heroX: number, row: number, turn: number): void {
-    const mx = heroX + 8;
+  /** Up onto a tank for as long as the note lasts, then off again. False once it's over. */
+  private stomp(
+    g: CanvasRenderingContext2D,
+    n: Note,
+    at: number,
+    row: number,
+    turn: number,
+    beat: number,
+  ): boolean {
+    const end = n.beat + n.beats;
+    if (beat >= end || this.rowAt(n.beat) !== row) return false;
+    const tank = beatX(this.score, n.beat, row) - turn * W;
+    const top = this.ledgeY(n) - 14;
+    const age = this.frame - at;
+    const up = Math.min(1, age / LASTS.stomp);
+    const off = Math.max(0, (beat - (end - 0.5)) / 0.5);
+    const hop = Math.abs(Math.sin(age / 5)) * 7;
+    let x = tank;
+    let y = top - hop;
+    let pose = 'jump';
+    let spin = 0;
+    if (up < 1) {
+      x = this.heroX + (tank - this.heroX) * up;
+      y = FLOOR + (top - FLOOR) * up - 60 * up * (1 - up);
+      spin = Math.floor(up * 4);
+    } else if (off > 0) {
+      x = tank + (this.heroX - tank) * off;
+      y = top + (FLOOR - top) * off * off - 40 * off * (1 - off);
+      spin = Math.floor(off * 4);
+    } else {
+      if (hop < 1.5) {
+        pose = 'idle';
+        this.shake = Math.max(this.shake, 2);
+      }
+      g.fillStyle = '#f8d848';
+      for (let k = 0; k < 6; k++)
+        g.fillRect(
+          Math.round(tank + Math.cos(k + age) * (6 + (age % 10))),
+          Math.round(top + 2 - (age % 10) + (k % 3) * 2),
+          2,
+          2,
+        );
+    }
+    // Never off the top of the screen.
+    y = Math.max(23, y);
+    this.heroY = y;
+    drawHero(g, pose, x, y, { turn: spin });
+    return true;
+  }
+
+  private fire(g: CanvasRenderingContext2D, row: number, turn: number): void {
+    const mx = this.heroX + 8;
     const my = this.heroY - 8;
     this.shots = this.shots.filter((s) => this.frame - s.at < 7);
     for (const s of this.shots) {

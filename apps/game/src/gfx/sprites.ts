@@ -164,13 +164,49 @@ export type Foe = keyof typeof foes;
 export const foeFor = (beats: number): Foe =>
   beats < 1 ? 'flier' : beats < 2 ? 'grunt' : beats < 3 ? 'shield' : 'tank';
 
+export interface Pose {
+  /** quarter turns, for flips and rolls */
+  readonly turn?: number;
+  /** pixels the head leans back */
+  readonly lean?: number;
+}
 /** Draws the hero with their feet at y. The guitar is the weapon. */
-export function drawHero(g: CanvasRenderingContext2D, pose: string, x: number, y: number): void {
+export function drawHero(
+  g: CanvasRenderingContext2D,
+  pose: string,
+  x: number,
+  y: number,
+  { turn = 0, lean = 0 }: Pose = {},
+): void {
   const left = Math.round(x - HERO_W / 2);
   const top = Math.round(y - HERO_H);
-  // Ducking: the top half, sunk to the ground.
-  if (pose === 'duck') g.drawImage(hero.idle!, 0, 0, HERO_W, 16, left, top + 6, HERO_W, 16);
-  else g.drawImage(hero[pose] ?? hero.idle!, left, top);
+  const sprite = hero[pose] ?? hero.idle!;
+  if (turn % 4) {
+    g.save();
+    g.translate(left + 8, top + 11);
+    g.rotate((turn * Math.PI) / 2);
+    g.drawImage(sprite, -8, -11);
+    g.restore();
+  } else if (lean) {
+    // Bent back from the knees, a row at a time.
+    for (let r = 0; r < HERO_H; r++) {
+      const up = Math.max(0, 1 - r / 16);
+      g.drawImage(
+        sprite,
+        0,
+        r,
+        HERO_W,
+        1,
+        left - Math.round(up * lean),
+        top + r + Math.round(up * lean * 0.4),
+        HERO_W,
+        1,
+      );
+    }
+  } else if (pose === 'duck')
+    // The top half, sunk to the ground.
+    g.drawImage(hero.idle!, 0, 0, HERO_W, 16, left, top + 6, HERO_W, 16);
+  else g.drawImage(sprite, left, top);
 }
 /** Draws an enemy standing at y, centred on x. */
 export function drawFoe(
