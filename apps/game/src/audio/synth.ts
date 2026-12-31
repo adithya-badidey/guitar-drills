@@ -25,10 +25,57 @@ export interface LeadVoice {
   hold(): void;
 }
 
+/** How loud each effect is next to the rest: the beat and your guitar come first. */
+const MIX: Partial<Record<Fx, number>> = {
+  shot: 1.4,
+  boom: 0.45,
+  swing: 1.4,
+  flip: 1.7,
+  slide: 0.7,
+  roll: 2.2,
+  spin: 2.2,
+  stomp: 0.55,
+  barrage: 2.2,
+  cart: 1.7,
+  boss: 1.3,
+  power: 1.8,
+  alarm: 1.5,
+  chase: 0.9,
+};
+
+export type Fx =
+  | 'shot'
+  | 'boom'
+  | 'swing'
+  | 'flip'
+  | 'slide'
+  | 'roll'
+  | 'dash'
+  | 'spin'
+  | 'stomp'
+  | 'barrage'
+  | 'hurt'
+  | 'wrong'
+  | 'cart'
+  | 'chase'
+  | 'boss'
+  | 'wreck'
+  | 'power'
+  | 'page'
+  | 'alarm'
+  | 'clear'
+  | 'out'
+  | 'star';
+
 export class Synth {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' });
   private readonly dry = this.ctx.createGain();
   private readonly echo = this.ctx.createGain();
+  /** the game's effects, with their own volume */
+  private readonly effects = this.ctx.createGain();
+  private silent = false;
+  /** where new sounds go */
+  private into = this.dry;
   private readonly noiseBuffer: AudioBuffer;
   // The guitar's own path. Every note has its own oscillators, filter and grit, so
   // chords stay clear; they meet here, at the volume, on the way out and to the echo.
@@ -46,6 +93,7 @@ export class Synth {
     out.connect(ctx.destination);
     this.dry.gain.value = 0.8;
     this.dry.connect(out);
+    this.effects.connect(this.dry);
     const delay = ctx.createDelay(0.5);
     delay.delayTime.value = 0.144;
     const dark = ctx.createBiquadFilter();
@@ -136,7 +184,7 @@ export class Synth {
   }
 
   private route(node: GainNode, echo: number): void {
-    node.connect(this.dry);
+    node.connect(this.into);
     if (!echo) return;
     const send = this.ctx.createGain();
     send.gain.value = echo;
@@ -144,26 +192,128 @@ export class Synth {
   }
 
   // --- Effects, each easy to tell apart without looking ---
-  shot(at: number, power: number): void {
-    this.noise(at, 0.05 + power * 0.015, 0.1, 'bandpass', 2600);
-    this.tone({ at, midi: 76, glideTo: 45, length: 0.08, gain: 0.06, wave: 'square' });
+  /** How loud the game's effects are, from 0 to 10. */
+  setEffects(level: number): void {
+    this.silent = level === 0;
+    this.effects.gain.setTargetAtTime((level / 7) ** 1.5, this.ctx.currentTime, 0.02);
   }
-  /** `size` is the note's length in beats: longer notes make bigger bangs. */
-  boom(at: number, size: number): void {
-    const v = Math.min(1, 0.4 + size * 0.2);
-    this.noise(at, 0.12 + size * 0.09, 0.16 * v, 'lowpass', 700 + 300 / size, 0.15);
-    this.tone({
-      at,
-      midi: 40,
-      glideTo: 24,
-      length: 0.15 + size * 0.05,
-      gain: 0.2 * v,
-      wave: 'sine',
-    });
-  }
-  miss(at: number): void {
-    this.tone({ at, midi: 48, glideTo: 30, length: 0.28, gain: 0.22, wave: 'triangle' });
-    this.noise(at, 0.2, 0.12, 'lowpass', 900);
+
+  /** Plays an effect now. `size` is a note's length in beats, or a weapon's power. */
+  fx(name: Fx, size = 1): void {
+    // The volume only takes hold once something passes through it, so off means off here.
+    if (this.silent) return;
+    const at = this.ctx.currentTime;
+    const mix = MIX[name] ?? 1;
+    const zap = (
+      after: number,
+      midi: number,
+      to: number,
+      length: number,
+      gain: number,
+      wave: OscillatorType = 'square',
+    ) => this.tone({ at: at + after, midi, glideTo: to, length, gain: gain * mix, wave });
+    const hiss = (
+      after: number,
+      length: number,
+      gain: number,
+      type: BiquadFilterType,
+      frequency: number,
+    ) => this.noise(at + after, length, gain * mix, type, frequency);
+    this.into = this.effects;
+    switch (name) {
+      case 'shot':
+        for (let i = 0; i < size; i++) {
+          hiss(i * 0.045, 0.07, 0.3, 'bandpass', 2400);
+          zap(i * 0.045, 84, 48, 0.09, 0.1);
+        }
+        break;
+      case 'boom':
+        hiss(0.03, 0.18 + size * 0.14, 0.55, 'lowpass', 900);
+        hiss(0.03, 0.07, 0.25, 'bandpass', 1800);
+        zap(0.03, 46, 22, 0.2 + size * 0.07, 0.4, 'sine');
+        // The Ink squeals as it goes.
+        zap(0.06, 92, 68, 0.12, 0.05);
+        break;
+      case 'swing':
+        hiss(0, 0.09, 0.3, 'bandpass', 900);
+        hiss(0.06, 0.1, 0.35, 'bandpass', 2000);
+        break;
+      case 'flip':
+        zap(0, 60, 86, 0.22, 0.09, 'triangle');
+        break;
+      case 'slide':
+        hiss(0, 0.32, 0.28, 'highpass', 3000);
+        break;
+      case 'roll':
+        for (let i = 0; i < 3; i++) zap(i * 0.05, 52 + i * 5, 46, 0.05, 0.12, 'triangle');
+        break;
+      case 'dash':
+        hiss(0, 0.16, 0.3, 'bandpass', 3600);
+        zap(0, 72, 96, 0.1, 0.05);
+        break;
+      case 'spin':
+        for (let i = 0; i < 4; i++) zap(i * 0.055, 70 + i * 4, 82 + i * 4, 0.05, 0.08);
+        break;
+      case 'stomp':
+        zap(0, 55, 28, 0.13, 0.4, 'sine');
+        hiss(0, 0.06, 0.25, 'lowpass', 1400);
+        break;
+      case 'barrage':
+        for (let i = 0; i < 6; i++) hiss(i * 0.07, 0.05, 0.22, 'bandpass', 2200 + (i % 2) * 700);
+        break;
+      case 'hurt':
+        zap(0, 64, 34, 0.3, 0.2);
+        hiss(0, 0.16, 0.35, 'lowpass', 1100);
+        break;
+      case 'wrong':
+        zap(0, 45, 42, 0.14, 0.13);
+        break;
+      case 'cart':
+        for (let i = 0; i < 4; i++) {
+          zap(i * 0.11, 88 - (i % 2) * 5, 86 - (i % 2) * 5, 0.08, 0.06);
+          hiss(i * 0.11, 0.05, 0.2, 'bandpass', 3200);
+        }
+        break;
+      case 'chase':
+        zap(0, 38, 29, 0.6, 0.22, 'sawtooth');
+        zap(0.05, 45, 33, 0.55, 0.14, 'sawtooth');
+        hiss(0, 0.45, 0.25, 'lowpass', 500);
+        break;
+      case 'boss':
+        for (let i = 0; i < 3; i++) {
+          zap(i * 0.17, 41 - i * 3, 40 - i * 3, 0.17, 0.2, 'sawtooth');
+          hiss(i * 0.17, 0.12, 0.3, 'lowpass', 700);
+        }
+        break;
+      case 'wreck':
+        for (let i = 0; i < (size > 5 ? 8 : 3); i++) {
+          hiss(i * 0.09, 0.4, 0.45, 'lowpass', 500 + (i % 3) * 350);
+          zap(i * 0.09, 44 - i, 22, 0.3, 0.3, 'sine');
+        }
+        break;
+      case 'power':
+        [60, 64, 67, 72, 76].forEach((m, i) => zap(i * 0.05, m + 12, m + 12, 0.1, 0.09));
+        break;
+      case 'page':
+        hiss(0, 0.14, 0.12, 'highpass', 5000);
+        break;
+      case 'alarm':
+        for (const t of [0, 0.14]) zap(t, 81, 81, 0.08, 0.1);
+        break;
+      case 'clear':
+        [67, 72, 76, 79].forEach((m, i) => zap(i * 0.11, m, m, i === 3 ? 0.7 : 0.12, 0.12));
+        [64, 67].forEach((m) => zap(0.33, m, m, 0.7, 0.07));
+        break;
+      case 'out':
+        [67, 63, 60, 55].forEach((m, i) =>
+          zap(i * 0.17, m, m - (i === 3 ? 7 : 1), i === 3 ? 0.6 : 0.18, 0.12, 'triangle'),
+        );
+        break;
+      case 'star':
+        zap(0, 88, 88, 0.07, 0.1);
+        zap(0.06, 95, 95, 0.3, 0.1);
+    }
+    this.into = this.dry;
   }
   blip(): void {
     this.tone({ at: this.ctx.currentTime, midi: 84, length: 0.05, gain: 0.05, wave: 'square' });

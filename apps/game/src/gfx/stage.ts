@@ -8,6 +8,7 @@ import type { Level } from '../score/levels';
 import type { Note, Score } from '../score/notation';
 import type { Reader } from '../score/reader';
 import { tellStory, type Scene, type Story, type Stunt } from '../score/story';
+import type { Fx } from '../audio/synth';
 import { drawText, textWidth } from './font';
 import { beatX, drawRow, PAPER, ROW_BASE, ROW_H, rowBeats, rowsOf, STEP } from './sheet';
 import { drawBig, drawFoe, drawHero, foeFor } from './sprites';
@@ -83,6 +84,8 @@ export class Stage {
   private hurtAt = -99;
   /** the note that got away, and hit back */
   private attacker = -1;
+  private landed = -99;
+  private turning = false;
   private hp = 100;
   private hpText: { by: number; at: number } | null = null;
 
@@ -90,6 +93,8 @@ export class Stage {
     readonly level: Level,
     readonly score: Score,
     readonly reader: Reader,
+    /** plays a sound effect */
+    private readonly fx: (name: Fx, size?: number) => void,
   ) {
     this.story = tellStory(score, rowsOf(score));
   }
@@ -126,11 +131,17 @@ export class Stage {
     this.bossHit = this.frame;
     this.close = Math.max(0, this.close - 0.12);
     if (n.beats >= 2) this.shake = Math.min(6, 2 + n.beats);
-    this.stunt = { kind: this.story.stunts[n.index]!, at: this.frame, note: n };
+    const kind = this.story.stunts[n.index]!;
+    this.stunt = { kind, at: this.frame, note: n };
+    // The move and the shot now, on the beat; the bang just behind them.
+    this.fx(kind);
+    this.fx('shot', Math.min(3, power));
+    this.fx('boom', n.beats);
     const { streak } = this.reader;
-    if (streak > 0 && streak % 8 === 0 && streak <= 24)
+    if (streak > 0 && streak % 8 === 0 && streak <= 24) {
+      this.fx('power');
       this.cheer(['Double shot!', 'Triple shot!', 'Full power!'][streak / 8 - 1]!);
-    else if (perfect && this.frame - this.cheerAt > 40) this.cheer('Perfect');
+    } else if (perfect && this.frame - this.cheerAt > 40) this.cheer('Perfect');
   }
   private cheer(text: string): void {
     this.cheerText = text;
@@ -138,6 +149,8 @@ export class Stage {
   }
   miss(n: Note): void {
     this.attacker = n.index;
+    this.fx('hurt');
+    if (this.reader.hp > 0 && this.reader.hp <= 30) this.fx('alarm');
     this.stunt = null;
     this.close = Math.min(1, this.close + 0.3);
     this.hurtAt = this.frame;
@@ -154,6 +167,8 @@ export class Stage {
     const more = row + 1 < rowsOf(score);
     const turn = more && left < TURN ? 1 - left / TURN : 0;
     this.page(g, beat, row, turn);
+    if (turn > 0 && !this.turning) this.fx('page');
+    this.turning = turn > 0;
 
     // --- The world: this row, sliding to the next one just before it starts ---
     g.save();
@@ -169,6 +184,7 @@ export class Stage {
       this.scene = scene;
       this.close = 0.3;
       this.cheer(NEWS[scene]);
+      if (scene !== 'foot') this.fx(scene);
     }
     this.camera += Math.max(0, Math.min(1, beat - this.lastBeat)) * (beat > 0 ? PACE[scene] : 0);
     this.lastBeat = beat;
@@ -385,6 +401,7 @@ export class Stage {
     if (over && hits >= notes.length * 0.6) {
       if (!this.bossDone) {
         this.bossDone = true;
+        this.fx('wreck', 9);
         this.shake = 9;
         for (let k = 0; k < 9; k++)
           this.blasts.push({
@@ -416,6 +433,7 @@ export class Stage {
 
   private wreck(n: Note, x: number, y: number, row: number): void {
     this.wrecked.add(n.index);
+    this.fx('wreck', 3);
     this.shake = 6;
     for (let k = 0; k < 5; k++)
       this.blasts.push({
@@ -602,6 +620,11 @@ export class Stage {
       if (hop < 1.5) {
         pose = 'idle';
         this.shake = Math.max(this.shake, 2);
+        // Once for each landing.
+        if (this.frame - this.landed > 8) {
+          this.landed = this.frame;
+          this.fx('stomp');
+        }
       }
       g.fillStyle = '#f8d848';
       for (let k = 0; k < 6; k++)

@@ -60,6 +60,8 @@ const settings = {
   /** the pickup's Bend Range setting, in semitones */
   bendRange: 2,
   patch: readPatch(undefined),
+  /** how loud the game's effects are, 0 to 10 */
+  effects: 7,
   progress: newProgress(),
   /** the level last chosen */
   at: 0,
@@ -70,6 +72,7 @@ try {
   >;
   Object.assign(settings, saved);
   settings.patch = readPatch(settings.patch);
+  if (!(settings.effects >= 0 && settings.effects <= 10)) settings.effects = 7;
   settings.progress = { ...newProgress(), ...settings.progress };
   if (!LEVELS[settings.at]) settings.at = 0;
 } catch {
@@ -95,6 +98,7 @@ function wake(): Synth {
   if (!synth) {
     synth = new Synth();
     synth.setPatch(settings.patch);
+    synth.setEffects(settings.effects);
   }
   if (synth.ctx.state !== 'running' && !(screen.name === 'play' && screen.paused))
     void synth.ctx.resume();
@@ -186,7 +190,7 @@ function open(level: Level, page: boolean, choice: Choice, again?: Score): void 
     page,
     choice,
     reader,
-    stage: new Stage(level, score, reader),
+    stage: new Stage(level, score, reader, (name, size) => synth?.fx(name, size)),
     spb,
     band: null,
     started: false,
@@ -263,9 +267,20 @@ function change(by: Partial<Patch>): void {
 }
 const controls: readonly Control[] = [
   {
-    label: 'In the game',
+    label: 'Guitar in game',
     text: () => (settings.guitarSound ? 'on' : 'off'),
     turn: () => void (settings.guitarSound = !settings.guitarSound),
+  },
+  {
+    label: 'Game effects',
+    text: () => String(settings.effects),
+    level: () => settings.effects,
+    turn: (by) => {
+      settings.effects = clamp(settings.effects + by, 0, 10);
+      synth?.setEffects(settings.effects);
+      synth?.fx('shot');
+      synth?.fx('boom');
+    },
   },
   {
     label: 'Preset',
@@ -294,7 +309,7 @@ const controls: readonly Control[] = [
   })),
 ];
 const KNOB_Y = 45;
-const KNOB_H = 10;
+const KNOB_H = 9;
 const BAR_X = 116;
 const BAR_STEP = 8;
 
@@ -303,7 +318,7 @@ const TAPS = 12;
 
 const MENU: readonly (readonly [string, () => void])[] = [
   ['Notebook', () => void (screen = { name: 'notebook', at: 9 })],
-  ['Sound', () => void (screen = { name: 'synth', row: 1 })],
+  ['Sound', () => void (screen = { name: 'synth', row: 2 })],
   ['Check', () => void (screen = { name: 'check', pick: null, now: null, seen: '' })],
   ['Timing', timing],
 ];
@@ -473,8 +488,6 @@ function take(s: Play, midi: number, heard: number): number | null {
   const now = synth!.ctx.currentTime;
   if (h.kind === 'hit') {
     s.stage.hit(h.note, h.perfect, s.reader.times);
-    synth!.shot(now, s.reader.times);
-    synth!.boom(now + 0.05, h.note.beats);
     const clean = s.reader.tries[h.note.index]!.clean;
     for (const p of h.note.pitches) remember(settings.progress, p.midi, clean);
     s.line = '';
@@ -482,6 +495,7 @@ function take(s: Play, midi: number, heard: number): number | null {
     if (s.choice === 'walk') chord(s, h.note.beat, now);
   } else if (h.kind === 'part') s.line = 'And the other one';
   else if (s.choice === 'walk') {
+    synth!.fx('wrong');
     s.line = h.octave
       ? `Right letter. Go ${h.way > 0 ? 'up' : 'down'} an octave`
       : `That was ${NAMES[midi % 12]}. Go ${h.way > 0 ? 'higher' : 'lower'}`;
@@ -719,7 +733,7 @@ function drawMap(row: number): void {
 }
 const MENU_TEXT = [
   'Every note, and how well you know it',
-  "Your guitar's synth",
+  "Your guitar's synth, and effects",
   'See what the guitar is sending',
   "Allow for the guitar's delay",
 ];
@@ -781,6 +795,8 @@ const RESULT_Y = 197;
 const RESULT_STEP = 10;
 function drawResults(s: Results): void {
   s.frame++;
+  if (s.frame === 1 && !s.down && s.percent >= 60) synth?.fx('clear');
+  if (s.frame > 60 && (s.frame - 61) % 14 === 0 && (s.frame - 61) / 14 < s.stars) synth?.fx('star');
   const { reader } = s;
   g.fillStyle = '#181028';
   g.fillRect(0, 0, W, H);
@@ -1074,12 +1090,12 @@ function drawPlay(s: Play): void {
     else settle(s);
     for (const n of s.reader.advance(s.pos)) {
       s.stage.miss(n);
-      synth!.miss(now);
       for (const p of n.pitches) remember(settings.progress, p.midi, false);
     }
     if (s.reader.down) {
       s.downAt = now;
       s.band.stop();
+      synth!.fx('out');
     }
     if (s.pos < 0) {
       const { pulse } = s.score.meter;
