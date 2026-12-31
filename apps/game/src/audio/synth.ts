@@ -14,6 +14,15 @@ interface Voice {
   glideTo?: number;
 }
 
+export interface LeadVoice {
+  /** moves the pitch, for slides and bends */
+  to(midi: number): void;
+  /** lets the note fade, after a delay in seconds */
+  release(delay?: number): void;
+  /** takes back a release, because the string is still going */
+  hold(): void;
+}
+
 export class Synth {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' });
   private readonly dry = this.ctx.createGain();
@@ -52,7 +61,7 @@ export class Synth {
     return (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0);
   }
 
-  tone(v: Voice): OscillatorNode {
+  tone(v: Voice): void {
     const { ctx } = this;
     const at = Math.max(v.at, ctx.currentTime);
     const osc = ctx.createOscillator();
@@ -72,7 +81,6 @@ export class Synth {
     osc.start(at);
     osc.stop(at + v.length + 0.02);
     osc.onended = () => g.disconnect();
-    return osc;
   }
 
   noise(
@@ -136,23 +144,59 @@ export class Synth {
   blip(): void {
     this.tone({ at: this.ctx.currentTime, midi: 84, length: 0.05, gain: 0.05, wave: 'square' });
   }
-  /** Your guitar's voice. Returns a way to move its pitch, for slides and bends. */
-  lead(at: number, midi: number, velocity: number): (to: number) => void {
-    const gain = 0.05 + (velocity / 127) * 0.12;
-    const voices = [
-      this.tone({ at, midi, length: 0.9, gain, wave: 'sawtooth', cutoff: 2600, echo: 0.35 }),
-      this.tone({
-        at,
-        midi,
-        length: 0.8,
-        gain: gain * 0.5,
-        wave: 'square',
-        cutoff: 1800,
-        echo: 0.2,
-      }),
-    ];
-    return (to) =>
-      voices.forEach((v) => v.frequency.setTargetAtTime(mtof(to), this.ctx.currentTime, 0.012));
+  /**
+   * Your guitar's voice. It rings like a string: a quick drop from the pluck, then a
+   * long, slow fade, until it is released.
+   */
+  lead(when: number, midi: number, velocity: number): LeadVoice {
+    const { ctx } = this;
+    const at = Math.max(when, ctx.currentTime);
+    const peak = 0.05 + (velocity / 127) * 0.12;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, at);
+    out.gain.exponentialRampToValueAtTime(peak, at + 0.005);
+    out.gain.setTargetAtTime(peak * 0.7, at + 0.005, 0.12);
+    out.gain.setTargetAtTime(0.0001, at + 0.5, 3.5);
+    // Letting go is a separate stage, so it can be taken back when a slide carries on.
+    const hand = ctx.createGain();
+    out.connect(hand);
+    this.route(hand, 0.3);
+    const oscillators = (
+      [
+        ['sawtooth', 1, 2600],
+        ['square', 0.5, 1800],
+      ] as const
+    ).map(([wave, level, cutoff]) => {
+      const osc = ctx.createOscillator();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(mtof(midi), at);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = cutoff;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      osc.connect(f).connect(g).connect(out);
+      osc.start(at);
+      osc.stop(at + 14);
+      return osc;
+    });
+    oscillators[0]!.onended = () => hand.disconnect();
+    return {
+      to: (pitch) =>
+        oscillators.forEach((o) =>
+          o.frequency.setTargetAtTime(mtof(pitch), ctx.currentTime, 0.012),
+        ),
+      hold: () => {
+        hand.gain.cancelScheduledValues(ctx.currentTime);
+        hand.gain.setTargetAtTime(1, ctx.currentTime, 0.005);
+        oscillators.forEach((o) => o.stop(at + 14));
+      },
+      release: (delay = 0) => {
+        const from = ctx.currentTime + delay;
+        hand.gain.setTargetAtTime(0, from, 0.12);
+        oscillators.forEach((o) => o.stop(from + 1));
+      },
+    };
   }
   stick(at: number, strong: boolean): void {
     this.tone({ at, midi: strong ? 91 : 84, length: 0.05, gain: 0.2, wave: 'square' });

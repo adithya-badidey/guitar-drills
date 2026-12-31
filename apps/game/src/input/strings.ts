@@ -29,7 +29,13 @@ export interface Move {
   readonly fret: number | null;
   readonly technique: Technique;
 }
-export type Gesture = Pick | Move;
+/** The string stopped. A slide's next step may still follow within CONNECTED. */
+export interface End {
+  readonly type: 'end';
+  readonly id: number;
+  readonly time: number;
+}
+export type Gesture = Pick | Move | End;
 
 /** Open strings, 1 to 6, in standard tuning. */
 const OPEN = [64, 59, 55, 50, 45, 40];
@@ -43,7 +49,7 @@ export function placeOf(channel: number, midi: number): { string: number; fret: 
 }
 
 /** A string that stopped this recently (ms) was still ringing when the next note came. */
-const CONNECTED = 15;
+export const CONNECTED = 15;
 /** Steps of a slide follow each other at least this fast (ms). */
 const SLIDE_STEP = 140;
 /** A louder note than the last was plucked. */
@@ -154,7 +160,9 @@ export class StringTracker {
 
   private off(channel: number, note: number, time: number): void {
     const s = this.strings.get(channel);
-    if (s?.note === note) s.off = time;
+    if (s?.note !== note || s.off !== null) return;
+    s.off = time;
+    this.emit({ type: 'end', id: s.id, time });
   }
 
   private bent(channel: number, value: number, time: number): void {

@@ -101,6 +101,18 @@ describe('slides', () => {
   });
 });
 
+describe('endings', () => {
+  it('says when a string stops, once', () => {
+    const out: Gesture[] = [];
+    const tracker = new StringTracker((g) => out.push(g));
+    tracker.message([0x90, 64, 80], 0);
+    tracker.message([0x80, 60, 0], 50);
+    tracker.message([0x80, 64, 0], 900);
+    tracker.message([0x90, 64, 0], 901);
+    expect(out.filter((g) => g.type === 'end')).toEqual([{ type: 'end', id: 1, time: 900 }]);
+  });
+});
+
 describe('bends', () => {
   it('follows a bend and its release, in semitones', () => {
     for (const range of [2, 12]) {

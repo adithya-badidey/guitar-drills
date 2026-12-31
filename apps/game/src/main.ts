@@ -1,5 +1,5 @@
 import { Band, COUNT_IN } from './audio/band';
-import { Synth } from './audio/synth';
+import { Synth, type LeadVoice } from './audio/synth';
 import { buildChart, segmentAt, type Chart } from './game/chart';
 import { LevelView } from './game/level';
 import { PASSING, Run, toneOn, type Tone } from './game/run';
@@ -7,7 +7,7 @@ import { drawText } from './gfx/font';
 import { drawHero } from './gfx/sprites';
 import { drawIsland, drawScenery, drawValley, H, W } from './gfx/scenery';
 import { Guitar, keyNote } from './input/input';
-import type { Gesture, Pick } from './input/strings';
+import { CONNECTED, type Gesture, type Move, type Pick } from './input/strings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#screen')!;
 const g = canvas.getContext('2d')!;
@@ -81,7 +81,7 @@ function heardAt(n: { time: number; from: 'guitar' | 'keys' }): number {
 type Summary = ReturnType<Run['summary']>;
 type Screen =
   | { name: 'title'; row: number }
-  | { name: 'check'; pick: Pick | null; now: Gesture | null; seen: string }
+  | { name: 'check'; pick: Pick | null; now: Pick | Move | null; seen: string }
   | { name: 'timing'; zero: number; sent: number; offs: number[]; result: number | null }
   | {
       name: 'play';
@@ -177,17 +177,23 @@ interface Live {
   /** when it reached this pitch, by the audio clock */
   at: number;
   settled: boolean;
-  bendVoice: ((to: number) => void) | null;
+  voice: LeadVoice | null;
 }
 const live = new Map<number, Live>();
 
 function onGesture(e: Gesture): void {
   if (!synth || synth.ctx.state !== 'running') return;
   const now = synth.ctx.currentTime;
+  if (e.type === 'end') {
+    // A slide lifts off one note just before the next, so wait a moment before fading.
+    live.get(e.id)?.voice?.release((CONNECTED + 10) / 1000);
+    return;
+  }
   if (e.type === 'move') {
     const l = live.get(e.id);
     if (!l) return;
-    l.bendVoice?.(e.midi);
+    l.voice?.hold();
+    l.voice?.to(e.midi);
     if (screen.name === 'check')
       Object.assign(screen, { now: e, seen: techniqueText(e, screen.pick) });
     if (Math.abs(e.midi - l.midi) >= 0.65)
@@ -203,8 +209,8 @@ function onGesture(e: Gesture): void {
   const voice =
     e.from === 'keys' || settings.guitarSound ? synth.lead(now, e.midi, e.velocity) : null;
   // Only the last few notes can still be ringing.
-  for (const [id, l] of live) if (now - l.at > 10) live.delete(id);
-  live.set(e.id, { midi: Math.round(e.midi), at: now, settled: true, bendVoice: voice });
+  for (const [id, l] of live) if (now - l.at > 14) live.delete(id);
+  live.set(e.id, { midi: Math.round(e.midi), at: now, settled: true, voice });
   if (screen.name === 'check') Object.assign(screen, { pick: e, now: e, seen: '' });
   else if (screen.name === 'timing') {
     if (screen.result !== null || e.velocity < 25) return;
@@ -215,7 +221,7 @@ function onGesture(e: Gesture): void {
   } else if (screen.name === 'play' && !screen.demo)
     take(screen, e.id, e.midi, e.velocity, heardAt(e));
 }
-function techniqueText(e: Gesture, pick: Pick | null): string {
+function techniqueText(e: Pick | Move, pick: Pick | null): string {
   if (e.type !== 'move' || !pick) return '';
   const by = e.midi - pick.midi;
   if (e.technique === 'bend') return `Bend ${by < 0 ? '-' : '+'}${Math.abs(by).toFixed(1)}`;
@@ -294,7 +300,18 @@ addEventListener('keydown', (e) => {
     return;
   }
   const n = keyNote(e);
-  if (n && !first) onGesture(n);
+  if (n && !first) {
+    held.set(e.code, n.id);
+    onGesture(n);
+  }
+});
+/** Computer keys ring until you let go, like a string. */
+const held = new Map<string, number>();
+addEventListener('keyup', (e) => {
+  const id = held.get(e.code);
+  if (id === undefined) return;
+  held.delete(e.code);
+  onGesture({ type: 'end', id, time: e.timeStamp });
 });
 canvas.addEventListener('pointerdown', (e) => {
   const s = wake();
@@ -525,7 +542,7 @@ function demoNotes(s: Extract<Screen, { name: 'play' }>, beat: number): void {
         : pcs[(step * 3 + seg.index) % 4]!;
     const midi = 60 + (pc % 12) + (step % 3 === 2 ? 12 : 0);
     if (seg.index % 11 !== 7 || step > 0) {
-      synth!.lead(synth!.ctx.currentTime, midi, 70);
+      synth!.lead(synth!.ctx.currentTime, midi, 70).release(0.7);
       take(s, -100000 - s.demoAt * 2, midi, 90, s.band.zero + s.demoAt * s.band.spb + 0.02);
     }
     s.demoAt += step === 0 ? 1 : [0.5, 0.5, 1, 1.5][(step + seg.index) % 4]!;
