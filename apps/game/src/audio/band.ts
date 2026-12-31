@@ -1,9 +1,9 @@
 /**
- * The band, scheduled a little ahead of the clock. The drums and chords are always there,
- * and the beat is loud and plain. The others join one by one as you read well, each with
- * a part written against your tune, and drop out one at a time when you miss.
+ * The band, scheduled a little ahead of the clock. Everyone plays from the first note: the
+ * beat loud and plain, chords, bass, a violin written against your tune, and a horn in
+ * harmony with every note of it.
  */
-import { chordAt, joins, type Part } from '../score/counterpoint';
+import { chordAt, type Part } from '../score/counterpoint';
 import type { Score } from '../score/notation';
 import type { Synth } from './synth';
 
@@ -32,8 +32,6 @@ export class Band {
     private readonly parts: readonly Part[],
     readonly spb: number,
     readonly zero: number,
-    /** how much of the band you've brought in */
-    private readonly support: () => number,
   ) {
     this.countIn = Band.countIn(score);
     this.next = -this.countIn * 2;
@@ -78,14 +76,9 @@ export class Band {
     if (inBar % (bar / chords) === 0)
       for (const pc of [chord.root, chord.third, chord.fifth])
         synth.keys(at, keysNote(pc), (spb * bar) / chords, 0.9);
-    const support = this.support();
-    for (const p of this.parts)
-      if (Math.abs(p.beat - beat) < 0.01 && support >= joins(p.who)) playPart(synth, p, at, spb);
-    if (support >= joins('violin')) {
-      const back =
-        bar === 4 ? inBar % 2 === 1 : pulse === 1.5 ? inBar === 1.5 : inBar > 0 && onPulse;
-      if (back) synth.brush(at, bar === 3 && pulse === 1 ? 0.7 : 1.3);
-    }
-    if (support >= joins('horn') && !onPulse && pulse * spb <= FAR) synth.hat(at, 0.5);
+    for (const p of this.parts) if (Math.abs(p.beat - beat) < 0.01) playPart(synth, p, at, spb);
+    const back = bar === 4 ? inBar % 2 === 1 : pulse === 1.5 ? inBar === 1.5 : inBar > 0 && onPulse;
+    if (back) synth.brush(at, bar === 3 && pulse === 1 ? 0.7 : 1.3);
+    if (!onPulse && pulse * spb <= FAR) synth.hat(at, 0.5);
   }
 }

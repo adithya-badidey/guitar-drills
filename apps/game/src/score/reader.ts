@@ -19,9 +19,10 @@ const CHECKED = 1;
 const HEAL = 6;
 const HEAL_PERFECT = 8;
 const HURT = 12;
-/** The band: each note read right brings it closer, and a miss sends a player away. */
-const MOST_SUPPORT = 16;
-const LEAVES = 2;
+/** The dance floor: a few good notes bring someone on, and a miss costs one or two. */
+export const DANCERS = 19;
+const JOINS = 0.6;
+const LEAVES = 1.5;
 
 export interface Try {
   state: 'open' | 'hit' | 'miss';
@@ -65,8 +66,8 @@ export class Reader {
   score = 0;
   streak = 0;
   hp = 100;
-  /** how much of the band is with you, 0 to 16 */
-  support = 0;
+  /** how full the dance floor is, 0 to 19 */
+  dancers = 0;
   longest = 0;
   /** the note being waited for, when the page waits */
   cursor = 0;
@@ -143,7 +144,7 @@ export class Reader {
     if (this.waits && !t.clean) this.streak = 0;
     else this.streak++;
     this.longest = Math.max(this.longest, this.streak);
-    this.support = Math.min(MOST_SUPPORT, this.support + 1);
+    this.dancers = Math.min(DANCERS, this.dancers < 1 ? 1 : this.dancers + JOINS);
     this.score += (t.perfect ? 150 : 100) * this.times;
     this.cursor = n.index + 1;
     this.hp = Math.min(100, this.hp + (t.perfect ? HEAL_PERFECT : HEAL));
@@ -239,7 +240,7 @@ export class Reader {
       t.clean = false;
       this.streak = 0;
       this.hp = Math.max(0, this.hp - HURT);
-      this.support = Math.max(0, this.support - LEAVES);
+      this.dancers = Math.max(0, this.dancers - LEAVES);
       return true;
     });
   }

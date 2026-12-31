@@ -116,6 +116,36 @@ const DANCER = {
     '...kskskk..',
     '..kk...kk..',
   ],
+  point: [
+    '...kkkkk.kk',
+    '..kHHHHHksk',
+    '..kHsssHksk',
+    '..kHkskHAk.',
+    '...ksssAAk.',
+    '..kkAAAAk..',
+    '.kskAAAk...',
+    '.ksskAAk...',
+    '..kkAAAk...',
+    '..kBBBBBk..',
+    '..kBBBBBk..',
+    '..kskkksk..',
+    '..kk...kk..',
+  ],
+  squat: [
+    '...........',
+    '...........',
+    '...kkkkk...',
+    '..kHHHHHk..',
+    '..kHsssHk..',
+    '..kHkskHk..',
+    'kkkkssskkkk',
+    'kssAAAAAssk',
+    '.kkkAAAkkk.',
+    '..kBBBBBk..',
+    '.kBBBBBBBk.',
+    '.kskk.kksk.',
+    '.kkk...kkk.',
+  ],
   kick: [
     '...kkkkk...',
     '..kHHHHHk..',
@@ -146,10 +176,6 @@ const DANCER = {
     '.kBBBBBBBk.',
     '.kkkkkkkkk.',
   ],
-};
-const CHILD = {
-  stand: ['..kkk..', '.kHHHk.', '.kskkk.', '..ksk..', '.kAAAk.', '.ksAsk.', '.kBBBk.', '.kk.kk.'],
-  up: ['k.kkk.k', 'kkHHHkk', '.kskkk.', '.kkskk.', '..kAk..', '..kAk..', '.kBBBk.', 'kk...kk'],
 };
 /** Left halves: they're the same on both sides. */
 const DUKE = [
@@ -249,21 +275,8 @@ export const HERO_H = TOP.length + 5;
 const hero = Object.fromEntries(
   Object.entries(LEGS).map(([k, legs]) => [k, bake([...TOP, ...legs])]),
 );
-const CART = [
-  'kkkkkkkkkkkkkkkkkkkkkk',
-  'kmmmmmmmmmmmmmmmmmmmmk',
-  'kkkkkkkkkkkkkkkkkkkkkk',
-  '.koooobooooobooooobok.',
-  '.koooobooooobooooobok.',
-  '.kbbbbbbbbbbbbbbbbbbk.',
-  '..kkkkkkkkkkkkkkkkkk..',
-  '...kmmk........kmmk...',
-  '...kmLk........kLmk...',
-  '....kk..........kk....',
-];
 const both = (half: readonly string[]) => half.map((r) => r + [...r].reverse().join(''));
 const big = {
-  cart: bake(CART),
   duke: bake(both(DUKE)),
   baroness: bake(both(BARONESS)),
   clockwork: bake(both(CLOCKWORK)),
@@ -301,10 +314,11 @@ const dressed = (rows: readonly string[]) => ({
 const dancers = {
   stand: dressed(DANCER.stand),
   up: dressed(DANCER.up),
+  point: dressed(DANCER.point),
+  squat: dressed(DANCER.squat),
   kick: dressed(DANCER.kick),
   sad: dressed(DANCER.sad),
 };
-const children = { stand: dressed(CHILD.stand), up: dressed(CHILD.up) };
 export type DancePose = keyof typeof dancers;
 
 /** Draws a dancer with their feet at y. With no costume they're frozen stone. */
@@ -314,23 +328,20 @@ export function drawDancer(
   costume: number | null,
   x: number,
   y: number,
-  { flip = false, child = false }: { flip?: boolean; child?: boolean } = {},
+  { flip = false, wide = 1, scale = 1 }: { flip?: boolean; wide?: number; scale?: number } = {},
 ): void {
-  const { stone, worn } = child
-    ? children[pose === 'stand' || pose === 'sad' ? 'stand' : 'up']
-    : dancers[pose];
+  const { stone, worn } = dancers[pose];
   const s = costume === null ? stone : worn[costume % worn.length]!;
-  const left = Math.round(x - s.width / 2);
-  const top = Math.round(y - s.height);
-  if (!flip) return void g.drawImage(s, left, top);
+  const w = Math.max(2, Math.round(s.width * wide)) * scale;
+  const h = s.height * scale;
   g.save();
-  g.translate(left + s.width, top);
-  g.scale(-1, 1);
-  g.drawImage(s, 0, 0);
+  g.translate(Math.round(x), Math.round(y) - h);
+  if (flip) g.scale(-1, 1);
+  g.drawImage(s, -Math.floor(w / 2), 0, w, h);
   g.restore();
 }
 
-/** One of the band, with feet at y. `on`: playing, not yet joined is stone. */
+/** One of the band, with feet at y. `on`: playing; otherwise the Hush has them. */
 export function drawPlayer(
   g: CanvasRenderingContext2D,
   who: Player,

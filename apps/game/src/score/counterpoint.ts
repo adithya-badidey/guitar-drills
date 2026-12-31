@@ -1,19 +1,12 @@
 /**
  * Writes parts for the band around your tune, by the old rules of counterpoint: move when
  * the tune rests and rest when it moves, go the other way, agree on the strong beats, and
- * never follow it in parallel fifths or octaves. Fresh each time, and never your own note.
+ * never follow it in parallel fifths or octaves. That's the violin. The horn is with you on
+ * every note, in harmony. Fresh each time, and never your own note.
  */
 import { inKey, type Score, type Triad } from './notation';
 
 export type Player = 'drums' | 'bass' | 'violin' | 'horn';
-/** In the order they join, and how many notes it takes to bring each in. */
-export const PLAYERS: readonly (readonly [Player, number])[] = [
-  ['drums', 0],
-  ['bass', 3],
-  ['violin', 7],
-  ['horn', 12],
-];
-export const joins = (who: Player): number => PLAYERS.find(([p]) => p === who)![1];
 
 export interface Part {
   readonly who: Player;
@@ -76,7 +69,7 @@ export function arrange(score: Score, rng: () => number = Math.random): Part[] {
   const low = Math.round(Math.max(64, Math.min(76, middle + 7)));
   return [
     ...sing(score, 'violin', low, low + 14, rng),
-    ...inner(score, rng),
+    ...harmony(score),
     ...walk(score, bar, pulse),
   ];
 }
@@ -133,27 +126,28 @@ function sing(score: Score, who: Player, low: number, high: number, rng: () => n
   }
   return parts;
 }
-/** One long, quiet note to each chord, moving as little as it can. */
-function inner(score: Score, rng: () => number): Part[] {
-  const parts: Part[] = [];
-  let last = 60 + Math.floor(rng() * 5);
-  score.chords.forEach((chords, n) => {
-    const beats = score.meter.bar / chords.length;
-    chords.forEach((chord, i) => {
-      const beat = n * score.meter.bar + i * beats;
-      const tune = tuneAt(score, beat);
-      let best = last;
-      let least = Infinity;
-      for (let midi = 55; midi <= 69; midi++) {
-        if (!tones(chord).includes(mod(midi))) continue;
-        const cost = Math.abs(midi - last) + (tune !== null && mod(midi - tune) === 0 ? 5 : 0);
-        if (cost < least) [best, least] = [midi, cost];
-      }
-      parts.push({ who: 'horn', beat, beats, midi: best });
-      last = best;
-    });
+/** A third or sixth from every note of the tune, moving as little as it can. */
+function harmony(score: Score): Part[] {
+  let last: number | null = null;
+  return score.notes.map((n) => {
+    const chord = chordAt(score, n.beat);
+    const scale = scaleFor(score.sharps, chord);
+    const tune = tuneAt(score, n.beat)!;
+    // Under the tune, or over it when that would be too low to hear.
+    const side = tune >= 57 ? -1 : 1;
+    let best = tune + side * 4;
+    let least = Infinity;
+    for (const gap of [3, 4, 8, 9]) {
+      const midi = tune + side * gap;
+      const cost =
+        (scale.includes(mod(midi)) ? 0 : 40) +
+        (tones(chord).includes(mod(midi)) ? 0 : 4) +
+        (last === null ? 0 : Math.abs(midi - last) / 2);
+      if (cost < least) [best, least] = [midi, cost];
+    }
+    last = best;
+    return { who: 'horn', beat: n.beat, beats: n.beats, midi: best };
   });
-  return parts;
 }
 /** The root on every change, a fifth in between, and a step into the next root. */
 function walk(score: Score, bar: number, pulse: number): Part[] {

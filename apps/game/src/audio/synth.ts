@@ -40,7 +40,6 @@ export type Fx =
   | 'twirl'
   | 'windmill'
   | 'solo'
-  | 'float'
   | 'hush'
   | 'boss'
   | 'page'
@@ -276,10 +275,6 @@ export class Synth {
         break;
       case 'solo':
         for (let i = 0; i < 3; i++) hiss(i * 0.1, 0.05, 0.1, 'highpass', 4200);
-        break;
-      case 'float':
-        for (let i = 0; i < 6; i++)
-          zap(i * 0.07, 96 + (i % 3) * 4, 96 + (i % 3) * 4, 0.12, 0.05, 'sine');
         break;
       case 'hush':
         // Wind, and a low breath under it.

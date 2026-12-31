@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agrees, arrange, joins, tuneAt } from './counterpoint';
+import { agrees, arrange, tuneAt } from './counterpoint';
 import { freshPage } from './fresh';
 import { LEVELS, songPage } from './levels';
 import { homeOf, parsePitch, parseScore, type ScoreText } from './notation';
@@ -16,8 +16,8 @@ import {
   stageFor,
   type StageName,
 } from './progress';
-import { Reader } from './reader';
-import { tellStory } from './story';
+import { DANCERS, Reader } from './reader';
+import { ROUTINES, tellStory } from './story';
 
 const text = (music: string, more: Partial<ScoreText> = {}): ScoreText => ({
   meter: '4/4',
@@ -275,23 +275,23 @@ describe('progress', () => {
 });
 
 describe('the story', () => {
-  it('changes scene, keeps a boss to the end, and is different every time', () => {
+  it('has a new routine for every row and move for every note, different every time', () => {
     const told = new Set<string>();
     for (const level of LEVELS) {
       const page = songPage(level, 0);
-      expect(new Set(tellStory(page, page.bars / 2, true).scenes)).toEqual(new Set(['boss']));
       const rows = page.bars / 2;
       for (let i = 0; i < 20; i++) {
-        const { scenes, moves } = tellStory(page, rows, false);
-        told.add(JSON.stringify([scenes, moves]));
-        expect([scenes.length, moves.length]).toEqual([rows, page.notes.length]);
-        expect(scenes[0]).toBe('street');
-        expect(scenes).not.toContain('boss');
-        scenes.forEach((s, r) => expect(s).not.toBe(scenes[r - 1]));
-        moves.forEach((s, n) => {
-          expect(s).not.toBe(moves[n - 1]);
-          if (page.notes[n]!.beats >= 3) expect(['windmill', 'solo']).toContain(s);
-          else expect(s).not.toBe('windmill');
+        const { routines, moves } = tellStory(page, rows);
+        told.add(JSON.stringify([routines, moves]));
+        expect([routines.length, moves.length]).toEqual([rows, page.notes.length]);
+        routines.forEach((x, r) => {
+          expect(ROUTINES[x]).toHaveLength(8);
+          expect(x).not.toBe(routines[r - 1]);
+        });
+        moves.forEach((m, n) => {
+          expect(m).not.toBe(moves[n - 1]);
+          if (page.notes[n]!.beats >= 3) expect(['windmill', 'solo']).toContain(m);
+          else expect(m).not.toBe('windmill');
         });
       }
     }
@@ -337,7 +337,6 @@ describe("the band's parts", () => {
       for (const [who, low, high] of [
         ['bass', 26, 42],
         ['violin', 64, 90],
-        ['horn', 55, 69],
       ] as const) {
         const mine = parts.filter((p) => p.who === who);
         let at = 0;
@@ -353,13 +352,29 @@ describe("the band's parts", () => {
     const tune = () => JSON.stringify(arrange(pages[0]!));
     expect(tune()).not.toBe(tune());
   });
-  it('join as you read well, and leave one at a time', () => {
-    const r = new Reader(parseScore(text(Array(6).fill('C5q D5q E5q F5q').join(' | '))), 1, false);
-    for (const n of r.page.notes.slice(0, 12)) r.play(n.pitches[0]!.midi, n.beat);
-    expect(r.support).toBe(joins('horn'));
-    r.advance(12.5);
-    expect(r.support).toBeGreaterThanOrEqual(joins('violin'));
-    expect(r.support).toBeLessThan(joins('horn'));
+  it('put a harmony on every note you play', () => {
+    for (const page of pages) {
+      const horn = arrange(page).filter((p) => p.who === 'horn');
+      expect(horn.map((p) => [p.beat, p.beats])).toEqual(page.notes.map((n) => [n.beat, n.beats]));
+      for (const p of horn)
+        expect([3, 4, 8, 9]).toContain(Math.abs(p.midi - tuneAt(page, p.beat)!));
+    }
+  });
+});
+
+describe('the dance floor', () => {
+  it('fills as you read well, and empties a little with a miss', () => {
+    const page = parseScore(text(Array(10).fill('C5q D5q E5q F5q').join(' | ')));
+    const r = new Reader(page, 1, false);
+    const play = (from: number, to: number) => {
+      for (const n of page.notes.slice(from, to)) r.play(n.pitches[0]!.midi, n.beat);
+    };
+    play(0, 1);
+    expect(r.dancers).toBe(1);
+    play(1, 34);
+    expect(r.dancers).toBe(DANCERS);
+    r.advance(34.5);
+    expect(r.dancers).toBe(DANCERS - 1.5);
   });
 });
 

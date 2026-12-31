@@ -8,7 +8,7 @@ import { BOSS_LIST, Stage, type StageText } from './gfx/stage';
 import { drawPostcard, drawWorld, FLOOR, H, W, WORLD_H } from './gfx/world';
 import { Guitar, keyNote } from './input/input';
 import { CONNECTED, type Gesture, type Move, type Pick } from './input/strings';
-import { arrange, chordAt, joins, type Part } from './score/counterpoint';
+import { arrange, chordAt, type Part } from './score/counterpoint';
 import { freshPage } from './score/fresh';
 import { LEVELS, songPage, type Level } from './score/levels';
 import { homeOf, parsePitch, placeText, type Note, type Pitch, type Score } from './score/notation';
@@ -234,9 +234,7 @@ function begin(s: Play): void {
   if (s.choice === 'slow') s.pos = 0;
   else {
     const zero = ctx.currentTime + 0.25 + Band.countIn(s.score) * s.spb;
-    s.band = new Band(synth!, s.score, s.parts, s.spb, zero, () =>
-      s.choice === 'listen' ? 16 : s.reader.support,
-    );
+    s.band = new Band(synth!, s.score, s.parts, s.spb, zero);
   }
 }
 function timing(): void {
@@ -594,11 +592,7 @@ function answer(s: Play, n: Note, at: number): void {
     for (const pc of [c.root, c.third, c.fifth]) synth!.keys(at, keysNote(pc), 1.6, 0.8);
   }
   for (const p of s.parts)
-    if (
-      p.beat >= n.beat - 0.01 &&
-      p.beat < n.beat + n.beats - 0.01 &&
-      s.reader.support >= joins(p.who)
-    )
+    if (p.beat >= n.beat - 0.01 && p.beat < n.beat + n.beats - 0.01)
       playPart(synth!, p, at + (p.beat - n.beat) * s.spb, s.spb);
 }
 function help(s: Play): void {
@@ -1293,7 +1287,7 @@ function drawPlay(s: Play): void {
     if (s.choice === 'listen') perform(s, s.pos);
     else settle(s);
     for (const n of s.reader.advance(s.pos)) {
-      s.stage.miss();
+      s.stage.miss(n);
       for (const p of n.pitches) remember(settings.progress, p.midi, false);
     }
     for (const { note, hold } of s.reader.holds(s.pos)) s.stage.held(hold, note.beats);

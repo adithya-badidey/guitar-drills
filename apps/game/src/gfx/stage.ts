@@ -1,30 +1,40 @@
 /**
- * The play screen: two rows of sheet music on top, and below them the same row as a dance.
- * Every note is a dancer straight under its place on the page, as high as it is written,
- * and as many people as it is long. The Hush has turned them to stone. Read a note right
- * and they wake and dance; miss it and they sit down, and the Hush creeps closer.
+ * The play screen: two rows of sheet music on top, and below them a stage. You and the band
+ * are at the back; the floor in front is full of people the Hush has turned to stone. Good
+ * notes wake them, one after another, and they all dance the same steps in time. Nothing
+ * down here says which note comes next: only the page does.
  */
 import type { Fx } from '../audio/synth';
-import { PLAYERS, type Player } from '../score/counterpoint';
+import type { Player } from '../score/counterpoint';
 import type { Level } from '../score/levels';
 import type { Note, Score } from '../score/notation';
-import type { Hold, Reader } from '../score/reader';
-import { tellStory, type Move, type Scene, type Story } from '../score/story';
+import { DANCERS, type Hold, type Reader } from '../score/reader';
+import { ROUTINES, tellStory, type Move, type Story } from '../score/story';
 import { drawText, textWidth } from './font';
 import { beatX, drawRow, PAPER, ROW_BASE, ROW_H, rowBeats, rowsOf, STEP } from './sheet';
-import { drawBig, drawDancer, drawHero, drawPlayer, type DancePose } from './sprites';
-import { drawWorld, FLOOR, H, THEMES, W, WORLD_H } from './world';
+import { drawBig, drawDancer, drawHero, drawPlayer } from './sprites';
+import { drawWorld, H, THEMES, W, WORLD_H } from './world';
 
 const TOP = H - WORLD_H;
 const SHEET = 10;
-/** The hero is this far behind the beat, so the next dancers stay in front. */
-const BEHIND = 15;
 /** The last part of a row, in beats, when the next one slides in. */
 const TURN = 0.4;
 const NATURAL = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
 const FLATS = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
-/** Where the band stands, in the order they join. */
-const PLACES = [64, 104, 144, 184];
+/** The band's platform: where feet go, and who stands where around you. */
+const RISER = 57;
+const YOU = 128;
+const BAND: readonly (readonly [Player, number])[] = [
+  ['drums', 62],
+  ['bass', 96],
+  ['violin', 160],
+  ['horn', 194],
+];
+/** Where people dance, in the order they wake: from the middle out, the front row first. */
+const SPOTS = [
+  ...Array.from({ length: 9 }, (_, i) => ({ x: 28 + i * 25, y: 98 })),
+  ...Array.from({ length: 10 }, (_, i) => ({ x: 15 + i * 25, y: 85 })),
+].sort((a, b) => Math.abs(a.x - YOU) - Math.abs(b.x - YOU) || b.y - a.y);
 const CONFETTI = ['#f8d848', '#f06080', '#58c0e0', '#90d860', '#f8f8f0'];
 
 /** How many frames a move takes. The long ones last as long as their note. */
@@ -42,19 +52,6 @@ export const BOSS_LIST = [
   { sprite: 'baroness', name: 'The ice baroness', mouth: 9 },
   { sprite: 'clockwork', name: 'The clockwork giant', mouth: 8 },
 ] as const;
-const NEWS: Record<Exclude<Scene, 'boss'>, string> = {
-  street: 'Dance!',
-  float: 'Hop on the float!',
-  hush: 'The hush is near!',
-};
-const JOINED: Record<Player, string> = {
-  drums: '',
-  bass: 'The bass!',
-  violin: 'The violin!',
-  horn: 'The whole band!',
-};
-/** How fast the scenery goes by, in pixels to a beat. */
-const PACE: Record<Scene, number> = { street: 26, float: 60, hush: 40, boss: 10 };
 export interface StageText {
   /** a big word over the dance */
   readonly shout?: string;
@@ -76,16 +73,12 @@ export class Stage {
   /** lines scrolled down before the start, and as drawn */
   private peek = 0;
   private shown = 0;
-  private heroX = 0;
+  /** what you just played or missed, to show its name */
+  private said: { name: string; right: boolean; at: number } | null = null;
   private move: { kind: Move; at: number; note: Note } | null = null;
   private readonly story: Story;
-  private scene: Scene | null = null;
-  private camera = 0;
-  private lastBeat = 0;
   /** how far in the Hush has come, in pixels */
   private hush = -12;
-  /** how loudly the crowd is clapping, 0 to 1 */
-  private applause = 0;
   private won = false;
   private charmed = false;
   private bits: Bit[] = [];
@@ -93,7 +86,10 @@ export class Stage {
   private cheerAt = -99;
   private cheerText = '';
   private missAt = -99;
-  private joined = 1;
+  /** how many are dancing, and when the last one woke */
+  private dancing = 0;
+  private wokeAt = -99;
+  private met = false;
   private turning = false;
   private hp = 100;
   private hpText: { by: number; at: number } | null = null;
@@ -108,7 +104,7 @@ export class Stage {
     /** plays a sound effect */
     private readonly fx: (name: Fx, size?: number) => void,
   ) {
-    this.story = tellStory(score, rowsOf(score), boss !== null);
+    this.story = tellStory(score, rowsOf(score));
   }
 
   private rowAt(beat: number): number {
@@ -121,26 +117,23 @@ export class Stage {
   hit(n: Note, perfect: boolean, times: number): void {
     const kind = this.story.moves[n.index]!;
     this.move = { kind, at: this.frame, note: n };
-    this.applause = Math.min(1, this.applause + 0.25 + times * 0.08);
     this.fx(kind);
     this.fx('clap', times + (n.beats >= 2 ? 1 : 0));
-    const x = beatX(this.score, n.beat, this.rowAt(n.beat));
-    for (const p of n.pitches) this.confetti(x, 70 - (p.step + 7) * STEP, 4 + times * 2);
+    this.said = { name: n.pitches.map((p) => p.name).join(' '), right: true, at: this.frame };
     if (perfect && n.index % 3 === 0) this.rose();
     const { streak } = this.reader;
     if (streak > 0 && streak % 12 === 0) {
       this.fx('cheer');
-      this.applause = 1;
       this.cheer(['Bravo!', 'Encore!', 'Magnificent!'][(streak / 12 - 1) % 3]!);
       for (let k = 0; k < 3; k++) this.rose();
     } else if (perfect && this.frame - this.cheerAt > 40) this.cheer('Perfect');
   }
-  miss(): void {
+  miss(n: Note): void {
+    this.said = { name: n.pitches.map((p) => p.name).join(' '), right: false, at: this.frame };
     this.fx('gasp');
     this.fx('hush');
     if (this.reader.hp > 0 && this.reader.hp <= 30) this.fx('alarm');
     this.move = null;
-    this.applause = 0;
     this.missAt = this.frame;
   }
   /** Says how a long note was held. */
@@ -165,14 +158,14 @@ export class Stage {
         life: 45,
       });
   }
-  /** Thrown from the crowd, to land by the hero. */
+  /** Thrown from the floor, to land by you. */
   private rose(): void {
     const x = 40 + Math.random() * 180;
     this.bits.push({
       x,
       y: WORLD_H - 4,
-      vx: (this.heroX + Math.random() * 24 - 6 - x) / 44,
-      vy: -3.1,
+      vx: (YOU + Math.random() * 40 - 20 - x) / 40,
+      vy: -3.9,
       color: '#e83858',
       rose: true,
       life: 90,
@@ -185,7 +178,6 @@ export class Stage {
     const row = this.rowAt(beat);
     const per = rowBeats(score);
     this.color += ((reader.percent / 100) ** 0.7 - this.color) * 0.08;
-    this.applause *= 0.985;
 
     const left = (row + 1) * per - beat;
     const more = row + 1 < rowsOf(score);
@@ -200,39 +192,33 @@ export class Stage {
     g.rect(0, TOP, W, WORLD_H);
     g.clip();
     g.translate(0, TOP);
-    // The story moves on with every row.
-    const scene = this.story.scenes[row]!;
-    if (scene !== this.scene) {
-      this.scene = scene;
-      this.cheer(scene === 'boss' ? `${BOSS_LIST[this.boss ?? 0]!.name}!` : NEWS[scene]);
-      if (scene !== 'street') this.fx(scene);
-    }
-    this.camera += Math.max(0, Math.min(1, beat - this.lastBeat)) * (beat > 0 ? PACE[scene] : 0);
-    this.lastBeat = beat;
-    drawWorld(g, this.level.theme, 0, this.camera, this.color, this.frame);
+    drawWorld(g, this.level.theme, 0, 0, this.color, this.frame);
     const pulse = score.meter.pulse;
     const phase = (((beat / pulse) % 1) + 1) % 1;
     const bounce = phase < 0.15 ? 2 : phase < 0.3 ? 1 : 0;
     const odd = Math.floor(beat / pulse) % 2 !== 0;
-
-    this.players(g, bounce);
-    if (this.boss !== null) this.guest(g, this.boss, beat, bounce, odd);
-    this.dance(g, row, -turn * W, beat, bounce, odd);
-    if (turn) this.dance(g, row + 1, (1 - turn) * W, beat, bounce, odd);
-    const run = beatX(score, Math.min(beat, score.beats), row) - BEHIND;
-    const x = turn ? run + (beatX(score, (row + 1) * per, row + 1) - BEHIND - run) * turn : run;
-    this.heroX = Math.max(14, x);
+    if (this.boss !== null) {
+      if (!this.met) {
+        this.met = true;
+        this.cheer(`${BOSS_LIST[this.boss]!.name}!`);
+        this.fx('boss');
+      }
+      this.guest(g, this.boss, beat, bounce, odd);
+    }
+    this.platform(g, odd);
+    for (const [k, [who, x]] of BAND.entries())
+      drawPlayer(g, who, x, RISER - bounce, !reader.down, this.frame + k * 5);
     this.hero(g, beat);
-    this.crowd(g, bounce, odd);
+    this.floor(g, row, beat, bounce);
     this.flying(g);
     if (this.boss !== null && !this.won) this.mood(g);
-    this.darkness(g, scene);
+    this.darkness(g);
     g.restore();
 
     this.hud(g, bounce);
     if (this.hpText && this.frame - this.hpText.at < 28) {
       const { by, at } = this.hpText;
-      drawText(g, `${by > 0 ? '+' : ''}${by}`, this.heroX, H - 44 - ((this.frame - at) >> 1), {
+      drawText(g, `${by > 0 ? '+' : ''}${by}`, YOU + 22, TOP + 34 - ((this.frame - at) >> 1), {
         align: 'center',
         color: by > 0 ? '#90f070' : '#f86868',
       });
@@ -355,95 +341,58 @@ export class Stage {
     }
   }
 
-  /** The band, behind the dance: stone until you've brought them in. */
-  private players(g: CanvasRenderingContext2D, bounce: number): void {
-    const { support } = this.reader;
-    const here = PLAYERS.filter(([, need]) => support >= need).length;
-    if (here > this.joined) this.cheer(JOINED[PLAYERS[here - 1]![0]]);
-    this.joined = here;
-    PLAYERS.forEach(([who], i) => {
-      const on = i < here;
-      drawPlayer(g, who, PLACES[i]!, FLOOR - 4 - (on ? bounce : 0), on, this.frame + i * 5);
-    });
+  /** What the band stands on, lit by the beat. */
+  private platform(g: CanvasRenderingContext2D, odd: boolean): void {
+    const [top, light, body, dark] = THEMES[this.level.theme].ledge;
+    const left = 38;
+    const width = W - left * 2;
+    g.fillStyle = '#181028';
+    g.fillRect(left - 1, RISER - 1, width + 2, 12);
+    g.fillStyle = body;
+    g.fillRect(left, RISER, width, 10);
+    g.fillStyle = top;
+    g.fillRect(left, RISER, width, 2);
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = (i % 2 === 0) === odd ? light : dark;
+      g.fillRect(left + 6 + i * 15, RISER + 5, 3, 3);
+    }
   }
 
-  /** The dancers of one row, on their tiles. */
-  private dance(
-    g: CanvasRenderingContext2D,
-    row: number,
-    shift: number,
-    beat: number,
-    bounce: number,
-    odd: boolean,
-  ): void {
-    const { score, reader } = this;
-    const per = rowBeats(score);
-    const [top, light, body, dark] = THEMES[this.level.theme].ledge;
-    g.save();
-    g.translate(Math.round(shift), 0);
-    for (const n of score.notes) {
-      if (n.beat < row * per || n.beat >= (row + 1) * per) continue;
-      const t = reader.tries[n.index]!;
-      const x = beatX(score, n.beat, row);
-      const x0 = x - 10;
-      const width = Math.max(8, beatX(score, n.beat + n.beats, row) - 12 - x0);
-      const y = 78 - (Math.max(...n.pitches.map((p) => p.step)) + 7) * STEP;
-      const lit = t.state === 'hit';
-      g.fillStyle = '#181028';
-      g.fillRect(x0 - 1, y - 1, width + 2, 8);
-      g.fillStyle = lit ? body : '#4c445c';
-      g.fillRect(x0, y, width, 6);
-      g.fillStyle = lit ? dark : '#342c44';
-      for (let i = 3; i < width; i += 6) g.fillRect(x0 + i, y + 3, 2, 2);
-      // Tiles flash on the beat, like a dance floor.
-      for (let i = 0; i < width; i += 6) {
-        const flash = lit && ((i / 6) % 2 === 1) === odd;
-        g.fillStyle = lit ? (flash ? light : top) : '#8078a0';
-        g.fillRect(x0 + i, y, Math.min(6, width - i), 2);
-      }
-      for (const p of n.pitches) {
-        const feet = 78 - (p.step + 7) * STEP;
-        const child = n.beats < 1;
-        // A short note is a child, a beat is one dancer, then a couple, then a whole line.
-        const line = n.beats < 2 ? [0] : n.beats < 3 ? [-5, 6] : [-1, 11, 23];
-        const since = beat - n.beat;
-        const first = lit && since < Math.min(1, n.beats);
-        line.forEach((dx, k) => {
-          const flip = odd !== (k % 2 === 1);
-          const pose: DancePose = !lit
-            ? t.state === 'miss'
-              ? 'sad'
-              : 'stand'
-            : first || (k + n.index + (odd ? 1 : 0)) % 3 === 0
-              ? 'up'
-              : 'kick';
-          // They leap as they wake, then keep the beat.
-          const leap = first ? Math.sin(Math.min(1, since / 0.6) * Math.PI) * 7 : 0;
-          drawDancer(
-            g,
-            pose,
-            lit ? n.index + k : null,
-            x + dx,
-            Math.max(16, feet - (lit ? bounce + leap : 0)),
-            { flip, child },
-          );
-        });
-      }
-      // The name comes after you've read it, never before.
-      if (t.state !== 'open') {
-        const name = n.pitches.map((p) => p.name).join(' ');
-        const w = textWidth(name);
-        g.fillStyle = '#181028';
-        g.fillRect(x - (w >> 1) - 2, y + 8, w + 4, 10);
-        drawText(g, name, x, y + 9, {
-          align: 'center',
-          lower: true,
-          shadow: null,
-          color: lit ? (t.perfect ? '#f8d848' : '#f8f8f0') : '#f07060',
-        });
-      }
+  /** Everyone on the floor: the woken all in step, the rest still stone. */
+  private floor(g: CanvasRenderingContext2D, row: number, beat: number, bounce: number): void {
+    const { reader, score } = this;
+    const count = Math.min(DANCERS, Math.floor(reader.dancers + 1e-6));
+    if (count > this.dancing) {
+      this.wokeAt = this.frame;
+      const { x, y } = SPOTS[count - 1]!;
+      this.confetti(x, y - 24, 8);
+      if (count === DANCERS) this.cheer('Everybody dance!');
     }
-    g.restore();
+    this.dancing = count;
+    const routine = ROUTINES[this.story.routines[row]!]!;
+    const at = Math.floor((Math.max(0, beat) / score.meter.pulse) * 2 + 1e-6);
+    const now = routine[at % routine.length]!;
+    // A miss throws everyone for a moment, together.
+    const since = this.frame - this.missAt;
+    const trip = since < 22 ? Math.round(Math.sin(since / 2) * 2) : 0;
+    const order = SPOTS.map((s, i) => ({ ...s, i })).sort((a, b) => a.y - b.y);
+    for (const { x, y, i } of order) {
+      const awake = i < count && !reader.down;
+      if (!awake) {
+        // Whoever just stopped sits down before turning to stone.
+        const tired = since < 40 && i < count + 2 && !reader.down;
+        drawDancer(g, tired ? 'sad' : 'stand', tired ? i : null, x, y, { scale: 2 });
+        continue;
+      }
+      if (beat < 0 || trip) {
+        drawDancer(g, 'stand', i, x + trip, y - bounce, { scale: 2 });
+        continue;
+      }
+      const fresh = i === count - 1 ? Math.max(0, 1 - (this.frame - this.wokeAt) / 16) : 0;
+      const leap = Math.sin(fresh * Math.PI) * 12;
+      const { pose, flip, wide } = now;
+      drawDancer(g, pose, i, x + now.dx, y - now.hop - leap, { flip, wide, scale: 2 });
+    }
   }
 
   /** The guest who won't dance. Their bar fills to the percent that wins them over. */
@@ -461,19 +410,17 @@ export class Stage {
       this.charmed = true;
       this.cheer("They can't resist!");
       this.fx('cheer');
-      this.applause = 1;
     }
     const final = score.notes.at(-1)!;
     const end = final.beat + final.beats;
     const over = beat >= end - 0.5 && !reader.tries.some((t) => t.state === 'open');
     if (over && mood === 1) {
-      this.applause = 1;
       if (!this.won) {
         this.won = true;
         this.fx('ovation');
         for (let k = 0; k < 8; k++) this.rose();
       }
-      if (this.frame % 4 === 0) this.confetti(206 + Math.random() * 40, 34, 4);
+      if (this.frame % 4 === 0) this.confetti(206 + Math.random() * 40, 30, 4);
     }
     // Not charmed, they walk out.
     const leave = over && mood < 1 ? Math.min(80, (beat - end + 0.5) * 60) : 0;
@@ -483,7 +430,7 @@ export class Stage {
     const sway = mood === 1 ? (odd ? 5 : -5) : mood > 0.5 ? (odd ? 2 : -2) : 0;
     const hop = mood === 1 ? bounce * 3 : mood > 0.25 ? bounce : 0;
     const x = 226 + sway + shake + leave;
-    const y = FLOOR + 1 - hop;
+    const y = 74 - hop;
     drawBig(g, who.sprite, x, y, 2);
     // A frown, a straight face, a smile.
     const curl = mood > 0.6 ? -2 : mood > 0.3 ? 0 : 2;
@@ -494,7 +441,7 @@ export class Stage {
     g.fillRect(Math.round(x) + 5, my + curl, 2, 2);
   }
 
-  /** How charmed the guest is, over the crowd's heads. */
+  /** How charmed the guest is, in the corner of the stage. */
   private mood(g: CanvasRenderingContext2D): void {
     const mood = Math.min(1, this.reader.percent / this.goal);
     g.fillStyle = '#181028';
@@ -508,16 +455,19 @@ export class Stage {
   /** You, with the guitar. */
   private hero(g: CanvasRenderingContext2D, beat: number): void {
     const { score, reader } = this;
-    const x = this.heroX;
-    const riding = this.scene === 'float';
-    const ground = riding ? FLOOR - 9 : FLOOR;
-    if (riding) {
-      drawBig(g, 'cart', x, ground + 10);
-      // Flowers all along it.
-      for (let k = 0; k < 6; k++) {
-        g.fillStyle = CONFETTI[k % 4]!;
-        g.fillRect(Math.round(x) - 11 + k * 4, ground + (k % 2), 3, 3);
-      }
+    const x = YOU;
+    const ground = RISER;
+    // The name comes after you've read it, never before.
+    const { said } = this;
+    if (said && this.frame - said.at < 40) {
+      const w = textWidth(said.name) + 6;
+      g.fillStyle = '#181028';
+      g.fillRect(YOU - 14 - w, 26, w, 11);
+      drawText(g, said.name, YOU - 11 - w, 28, {
+        lower: true,
+        shadow: null,
+        color: said.right ? '#f8d848' : '#f07060',
+      });
     }
     if (reader.down) return drawHero(g, 'duck', x, ground);
     const since = this.frame - this.missAt;
@@ -561,7 +511,7 @@ export class Stage {
         const arc = 4 * u * (1 - u);
         switch (m.kind) {
           case 'flip':
-            return drawHero(g, 'jump', x, ground - Math.round(28 * arc), {
+            return drawHero(g, 'jump', x, ground - Math.round(14 * arc), {
               turn: Math.floor(u * 4),
             });
           case 'slide':
@@ -609,37 +559,15 @@ export class Stage {
       (k) => k.note === null && beat >= k.beat && beat < k.beat + k.beats,
     );
     const still = beat < 0 || (reader.waits && !!next && next.beat - beat < 0.02);
-    const pose = resting || still || riding ? 'idle' : `run${(this.frame >> 2) % 4}`;
+    const pose = resting || still ? 'idle' : `run${(this.frame >> 2) % 4}`;
     // A rest is a breath: they stand and nod to the beat.
     drawHero(g, pose, x, ground, { lean: resting && beat % score.meter.pulse < 0.3 ? 3 : 0 });
-  }
-
-  /** Heads along the front, and hands that go up when it's good. */
-  private crowd(g: CanvasRenderingContext2D, bounce: number, odd: boolean): void {
-    const joy = this.applause;
-    for (let i = 0; i < 22; i++) {
-      const x = i * 12 + ((i * 7) % 5);
-      const keen = ((i * 37) % 22) / 22;
-      const up = joy > 0.15 + keen * 0.6;
-      const y = WORLD_H - 5 - ((i * 5) % 3) - (up ? bounce : 0);
-      g.fillStyle = '#20142c';
-      g.fillRect(x, y, 7, 8);
-      g.fillRect(x - 1, y + 2, 9, 6);
-      g.fillStyle = ['#5c3c50', '#3c3454', '#54402c'][i % 3]!;
-      g.fillRect(x + 1, y + 1, 5, 2);
-      if (!up) continue;
-      // Clapping: apart, together.
-      const apart = (this.frame + i * 3) % 10 < 5 ? 3 : 1;
-      g.fillStyle = odd === (i % 2 === 0) ? '#f4b888' : '#c88860';
-      g.fillRect(x + 3 - apart, y - 5, 2, 4);
-      g.fillRect(x + 3 + apart, y - 5, 2, 4);
-    }
   }
 
   private flying(g: CanvasRenderingContext2D): void {
     this.bits = this.bits.filter((b) => --b.life > 0);
     for (const b of this.bits) {
-      const landed = b.rose && b.vy > 0 && b.y >= FLOOR - 1;
+      const landed = b.rose && b.vy > 0 && b.y >= RISER - 1;
       if (!landed) {
         b.x += b.vx;
         b.y += b.vy;
@@ -657,30 +585,38 @@ export class Stage {
     }
   }
 
-  /** The Hush: it comes in from behind as your health goes, and takes the light. */
-  private darkness(g: CanvasRenderingContext2D, scene: Scene): void {
+  /** The Hush: it closes in from both sides as your health goes, and takes the light. */
+  private darkness(g: CanvasRenderingContext2D): void {
     const { hp, down } = this.reader;
-    const surge = Math.max(0, 1 - (this.frame - this.missAt) / 30) * 16;
-    const near = scene === 'hush' ? 16 : 0;
-    const goal = down ? W + 30 : ((100 - hp) / 100) * (this.heroX - 8) + near + surge - 12;
-    this.hush += (goal - this.hush) * (down ? 0.04 : 0.1);
+    const surge = Math.max(0, 1 - (this.frame - this.missAt) / 30) * 12;
+    const goal = down ? YOU + 20 : ((100 - hp) / 100) * (YOU - 30) + surge - 12;
+    this.hush += (goal - this.hush) * (down ? 0.05 : 0.1);
     if (this.hush < -8) return;
-    for (let y = 0; y < WORLD_H; y += 2) {
-      const wave = Math.sin(y / 9 + this.frame / 14) * 5 + Math.sin(y / 4 - this.frame / 9) * 2;
-      const edge = Math.round(this.hush + wave);
-      g.fillStyle = 'rgba(16, 10, 28, 0.9)';
-      if (edge > 0) g.fillRect(0, y, edge, 2);
-      g.fillStyle = 'rgba(72, 56, 112, 0.6)';
-      g.fillRect(edge, y, 5, 2);
-      if (y % 8 === 0) g.fillRect(edge + 7 + ((y + (this.frame >> 2)) % 7), y, 2, 2);
-    }
-    // Something in there is watching.
-    if (this.hush > 14 && this.frame % 150 > 8) {
-      const x = Math.round(this.hush) - 13;
-      const y = 44 + Math.round(Math.sin(this.frame / 30) * 5);
-      g.fillStyle = '#c8d0f8';
-      g.fillRect(x, y, 3, 4);
-      g.fillRect(x + 7, y, 3, 4);
+    for (const right of [false, true]) {
+      g.save();
+      if (right) {
+        g.translate(W, 0);
+        g.scale(-1, 1);
+      }
+      for (let y = 0; y < WORLD_H; y += 2) {
+        const drift = this.frame + (right ? 40 : 0);
+        const wave = Math.sin(y / 9 + drift / 14) * 5 + Math.sin(y / 4 - drift / 9) * 2;
+        const edge = Math.round(this.hush + wave);
+        g.fillStyle = 'rgba(16, 10, 28, 0.9)';
+        if (edge > 0) g.fillRect(0, y, edge, 2);
+        g.fillStyle = 'rgba(72, 56, 112, 0.6)';
+        g.fillRect(edge, y, 5, 2);
+        if (y % 8 === 0) g.fillRect(edge + 7 + ((y + (drift >> 2)) % 7), y, 2, 2);
+      }
+      // Something in there is watching.
+      if (this.hush > 14 && (this.frame + (right ? 70 : 0)) % 150 > 8) {
+        const x = Math.round(this.hush) - 13;
+        const y = 40 + Math.round(Math.sin(this.frame / 30 + (right ? 2 : 0)) * 5);
+        g.fillStyle = '#c8d0f8';
+        g.fillRect(x, y, 3, 4);
+        g.fillRect(x + 7, y, 3, 4);
+      }
+      g.restore();
     }
   }
 
