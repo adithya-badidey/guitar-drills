@@ -25,7 +25,9 @@ import {
   need,
   newProgress,
   RATE,
+  nextStep,
   remember,
+  speedFor,
   starsFor,
   type Speed,
 } from './score/progress';
@@ -58,7 +60,6 @@ const settings = {
   /** the pickup's Bend Range setting, in semitones */
   bendRange: 2,
   patch: readPatch(undefined),
-  speed: 'walk' as Speed,
   progress: newProgress(),
   /** the level last chosen */
   at: 0,
@@ -70,7 +71,6 @@ try {
   Object.assign(settings, saved);
   settings.patch = readPatch(settings.patch);
   settings.progress = { ...newProgress(), ...settings.progress };
-  if (!(settings.speed in RATE)) settings.speed = 'walk';
   if (!LEVELS[settings.at]) settings.at = 0;
 } catch {
   // Unreadable settings: keep the defaults.
@@ -158,20 +158,23 @@ let screen: Screen = { name: 'map', row: settings.at };
 let frame = 0;
 if (import.meta.env.DEV) Object.assign(window, { game: () => screen });
 
-function openCard(level: Level, page = false): void {
+function openCard(
+  level: Level,
+  page = false,
+  choice: Choice = speedFor(levelOf(settings.progress, level.id).stars),
+): void {
   settings.at = LEVELS.indexOf(level);
   save();
-  screen = { name: 'card', level, row: 2, page, choice: settings.speed };
+  screen = { name: 'card', level, row: 2, page, choice };
 }
 /** Puts the page up to look over. The clock starts with your first note. */
-function open(level: Level, page: boolean, choice: Choice): void {
+function open(level: Level, page: boolean, choice: Choice, again?: Score): void {
   wake();
-  const score = page ? freshPage(level, (m) => need(settings.progress, m)) : parseScore(level);
+  const score =
+    again ?? (page ? freshPage(level, (m) => need(settings.progress, m)) : parseScore(level));
   const speed = choice === 'listen' ? 'full' : choice;
   const spb = 60 / (score.tempo * RATE[speed]) / score.meter.pulse;
   const reader = new Reader(score, spb, choice === 'walk');
-  if (choice !== 'listen') settings.speed = speed;
-  save();
   screen = {
     name: 'play',
     level,
@@ -225,9 +228,9 @@ function toMap(row = settings.at): void {
 /** One step back. */
 function back(): void {
   if (screen.name === 'play') {
-    const { level, page } = screen;
+    const { level, page, choice } = screen;
     quiet();
-    openCard(level, page);
+    openCard(level, page, choice === 'listen' ? undefined : choice);
   } else if (screen.name === 'notebook') toMap(12);
   else if (screen.name === 'synth') toMap(13);
   else if (screen.name === 'check') toMap(14);
@@ -324,11 +327,35 @@ const cardRows: readonly {
   },
   { label: () => 'Go!', go: (c) => open(c.level, c.page, c.choice) },
 ];
-const resultRows: readonly (readonly [string, (r: Results) => void])[] = [
-  ['Fresh page', (r) => open(r.level, true, r.speed)],
-  ['Again', (r) => open(r.level, r.page, r.speed)],
-  ['Next level', (r) => openCard(LEVELS[(LEVELS.indexOf(r.level) + 1) % LEVELS.length]!)],
-  ['Map', () => toMap()],
+const following = (l: Level): Level | null => LEVELS[LEVELS.indexOf(l) + 1] ?? null;
+const stepAfter = (r: Results) =>
+  nextStep({
+    percent: r.percent,
+    speed: r.speed,
+    page: r.page,
+    next: following(r.level)?.place ?? null,
+  });
+/** The suggested step comes first; the rest are always in the same places. */
+const resultRows: readonly {
+  label: (r: Results) => string;
+  go: (r: Results) => void;
+}[] = [
+  {
+    label: (r) => stepAfter(r).label,
+    go: (r) => {
+      const { go, speed } = stepAfter(r);
+      if (go === 'next') openCard(following(r.level)!);
+      else if (go === 'fresh') open(r.level, true, speed);
+      else open(r.level, r.page, speed, r.reader.page);
+    },
+  },
+  {
+    label: (r) => `Again: ${SPEED_TEXT[r.speed][0]}`,
+    go: (r) => open(r.level, r.page, r.speed, r.reader.page),
+  },
+  { label: () => 'Fresh page', go: (r) => open(r.level, true, r.speed) },
+  { label: () => 'Next level', go: (r) => openCard(following(r.level) ?? LEVELS[0]!) },
+  { label: () => 'Map', go: () => toMap() },
 ];
 const NOTEBOOK: readonly Pitch[] = Array.from({ length: 18 }, (_, i) =>
   parsePitch(`${'CDEFGAB'[(i + 2) % 7]}${3 + Math.floor((i + 2) / 7)}`),
@@ -509,8 +536,12 @@ addEventListener('keydown', (e) => {
   }
   if (screen.name === 'results' && (across || down || enter)) {
     s.blip();
-    if (enter) resultRows[screen.row]![1](screen);
-    else screen.row = (screen.row + across + down + resultRows.length) % resultRows.length;
+    // One wide row, then two rows of two.
+    if (enter) resultRows[screen.row]!.go(screen);
+    else if (across) screen.row = clamp(screen.row + across, 0, 4);
+    else if (screen.row === 0) screen.row = down > 0 ? 1 : 0;
+    else if (down < 0) screen.row = screen.row < 3 ? 0 : screen.row - 2;
+    else screen.row = Math.min(4, screen.row < 3 ? screen.row + 2 : screen.row);
     return;
   }
   if (screen.name === 'notebook' && (across || down)) {
@@ -578,10 +609,10 @@ canvas.addEventListener('pointerdown', (e) => {
       return row.go(screen);
     }
     case 'results': {
-      if (y < RESULT_Y - 6) return;
+      if (y < RESULT_Y - 3) return;
       s.blip();
-      const i = (y >= RESULT_Y + 9 ? 2 : 0) + (x > W / 2 ? 1 : 0);
-      return resultRows[i]![1](screen);
+      const line = clamp(Math.floor((y - RESULT_Y + 3) / RESULT_STEP), 0, 2);
+      return resultRows[line ? line * 2 - 1 + (x > W / 2 ? 1 : 0) : 0]!.go(screen);
     }
     case 'notebook': {
       const line = Math.floor((y - 26) / 72);
@@ -746,7 +777,8 @@ function drawCard(c: Card): void {
   drawHero(g, `run${(frame >> 3) % 4}`, 20, H - WORLD_H + FLOOR);
   stars(m.stars, 226, 200);
 }
-const RESULT_Y = 192;
+const RESULT_Y = 197;
+const RESULT_STEP = 10;
 function drawResults(s: Results): void {
   s.frame++;
   const { reader } = s;
@@ -769,12 +801,12 @@ function drawResults(s: Results): void {
   }
   const lean = Math.round(reader.lean * 1000);
   const time = reader.walk
-    ? 'Now try it with the band'
+    ? `Best run ${reader.longest}`
     : Math.abs(lean) < 25
-      ? 'Timing: spot on'
-      : `Timing: ${Math.abs(lean)} ms ${lean < 0 ? 'early' : 'late'}`;
+      ? 'Timing spot on'
+      : `${Math.abs(lean)} ms ${lean < 0 ? 'early' : 'late'}`;
   drawText(g, s.record ? 'New best score!' : `Score ${reader.score}`, 6, 86, {});
-  drawText(g, `Best run ${reader.longest}`, W - 6, 86, { align: 'right' });
+  drawText(g, time, W - 6, 86, { align: 'right' });
   g.fillStyle = '#181028';
   g.fillRect(0, WORLD_H, W, H - WORLD_H);
   const trouble = reader.trouble().slice(0, 3);
@@ -788,18 +820,45 @@ function drawResults(s: Results): void {
     );
   } else {
     drawText(g, 'Every note!', W / 2, 124, { ...gold, scale: 3, align: 'center' });
-    drawText(g, 'Ready for a fresh page?', W / 2, 156, { ...plain, align: 'center' });
+    drawText(g, 'Nothing to fix here.', W / 2, 156, { ...plain, align: 'center' });
   }
-  if (RESULT_Y > 187) {
-    resultRows.forEach(([label], i) => {
-      const x = i % 2 ? 150 : 40;
-      const y = RESULT_Y + 6 + (i >> 1) * 12;
-      const on = i === s.row;
-      if (on && frame % 40 < 28) drawText(g, '▶', x - 10, y, gold);
-      drawText(g, label, x, y, on ? gold : plain);
-    });
-    drawText(g, time, W / 2, 187, { ...dim, align: 'center' });
-  }
+  // The way through a level, and how far along it you are.
+  const path = ['Walk', 'Slow', 'Full', 'Fresh page'];
+  const reached = s.page ? 3 : ['walk', 'slow', 'full'].indexOf(s.speed);
+  const step = stepAfter(s);
+  const goal =
+    step.go === 'fresh'
+      ? 3
+      : step.go === 'next'
+        ? 4
+        : s.page
+          ? 3
+          : ['walk', 'slow', 'full'].indexOf(step.speed);
+  let px = 41;
+  path.forEach((name, i) => {
+    const color = i === goal ? '#f8d848' : i <= reached && i < goal ? '#90d860' : '#685c80';
+    drawText(g, name, px, 187, { color, shadow: null });
+    px += name.length * 6 + 3;
+    if (i < 3) drawText(g, '>', px, 187, { color: '#685c80', shadow: null });
+    px += 9;
+  });
+  resultRows.forEach((r, i) => {
+    const on = i === s.row;
+    const y = RESULT_Y + Math.ceil(i / 2) * RESULT_STEP;
+    if (i === 0) {
+      g.fillStyle = on ? '#f8d848' : '#483c60';
+      g.fillRect(20, y - 1, W - 40, 9);
+      drawText(g, r.label(s), W / 2, y, {
+        align: 'center',
+        color: on ? '#181028' : '#f8f0d8',
+        shadow: null,
+      });
+      return;
+    }
+    const x = i % 2 ? 44 : 154;
+    if (on && frame % 40 < 28) drawText(g, '▶', x - 10, y, gold);
+    drawText(g, r.label(s), x, y, on ? gold : plain);
+  });
 }
 function drawNotebook(at: number): void {
   g.fillStyle = '#181028';
@@ -1041,8 +1100,7 @@ function drawPlay(s: Play): void {
     percent,
     stars: earned,
     record,
-    // Suggest what helps most: again if it went badly, otherwise something new.
-    row: percent < 60 ? 1 : 0,
+    row: 0,
     frame: 0,
   };
 }

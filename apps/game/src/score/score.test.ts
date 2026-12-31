@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { freshPage } from './fresh';
 import { LEVELS } from './levels';
 import { homeOf, parsePitch, parseScore, type ScoreText } from './notation';
-import { finish, levelOf, mastery, need, newProgress, remember, starsFor } from './progress';
+import {
+  finish,
+  levelOf,
+  mastery,
+  need,
+  newProgress,
+  nextStep,
+  remember,
+  starsFor,
+} from './progress';
 import { Reader } from './reader';
 import { tellStory } from './story';
 
@@ -185,5 +194,29 @@ describe('the story', () => {
       }
     }
     expect(told.size).toBe(LEVELS.length * 20);
+  });
+});
+
+describe('what to do next', () => {
+  const step = (
+    speed: 'walk' | 'slow' | 'full',
+    percent: number,
+    page = false,
+    next: string | null = 'Beach',
+  ) => {
+    const s = nextStep({ speed, percent, page, next });
+    return [s.go, s.speed];
+  };
+  it('climbs from walking to the band, to full speed, to new music, to the next level', () => {
+    expect(step('walk', 70)).toEqual(['replay', 'slow']);
+    expect(step('slow', 85)).toEqual(['replay', 'full']);
+    expect(step('full', 85)).toEqual(['fresh', 'full']);
+    expect(step('full', 85, true)).toEqual(['next', 'walk']);
+    expect(step('full', 85, true, null)).toEqual(['fresh', 'full']);
+  });
+  it('steps down when it was too hard, and repeats when it was close', () => {
+    expect(step('full', 40)).toEqual(['replay', 'slow']);
+    expect(step('slow', 40)).toEqual(['replay', 'walk']);
+    expect(step('slow', 70)).toEqual(['replay', 'slow']);
   });
 });

@@ -63,3 +63,37 @@ export function finish(
   p.levels[id] = next;
   return old.score > 0 && r.score > old.score;
 }
+
+/** What to do next: walk it, play it slowly, play it at full speed, read new music, move on. */
+export interface Step {
+  readonly go: 'replay' | 'fresh' | 'next';
+  readonly speed: Speed;
+  readonly label: string;
+}
+export function nextStep(r: {
+  percent: number;
+  speed: Speed;
+  page: boolean;
+  /** the next level's name, if there is one */
+  next: string | null;
+}): Step {
+  const replay = (speed: Speed, label: string): Step => ({ go: 'replay', speed, label });
+  if (r.percent < 60)
+    return r.speed === 'full'
+      ? replay('slow', 'Try it slower')
+      : r.speed === 'slow'
+        ? replay('walk', 'Walk through it, no band')
+        : replay('walk', 'Walk through it again');
+  if (r.speed === 'walk') return replay('slow', 'Play it with the band, slowly');
+  if (r.percent < 80) return replay(r.speed, 'Again: aim for 80%');
+  if (r.speed === 'slow') return replay('full', 'Play it at full speed');
+  if (r.page && r.next) return { go: 'next', speed: 'walk', label: `Next level: ${r.next}` };
+  return {
+    go: 'fresh',
+    speed: 'full',
+    label: r.page ? 'Read another fresh page' : 'Now read a fresh page',
+  };
+}
+/** The speed to start a level at, from how far you've got with it. */
+export const speedFor = (stars: number): Speed =>
+  stars === 0 ? 'walk' : stars === 1 ? 'slow' : 'full';
