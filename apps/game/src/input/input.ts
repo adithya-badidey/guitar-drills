@@ -3,6 +3,8 @@ import { StringTracker, type Gesture, type Pick } from './strings';
 
 export type GuitarState =
   | { readonly kind: 'waiting' }
+  /** the browser is asking whether the game may use MIDI */
+  | { readonly kind: 'asking' }
   | { readonly kind: 'connected'; readonly name: string }
   | { readonly kind: 'none' }
   | { readonly kind: 'blocked' }
@@ -18,7 +20,7 @@ export class Guitar {
     this.tracker = new StringTracker(onGesture);
   }
 
-  /** Asks the browser for MIDI. Call it from a click or key press. */
+  /** Asks the browser for MIDI, until there's a guitar. Call it from a click or key press. */
   async connect(): Promise<void> {
     if (this.asked) return;
     this.asked = true;
@@ -26,6 +28,7 @@ export class Guitar {
       this.state = { kind: 'unsupported' };
       return;
     }
+    if (this.state.kind !== 'none') this.state = { kind: 'asking' };
     try {
       const access = await navigator.requestMIDIAccess();
       const wire = () => {
@@ -42,6 +45,8 @@ export class Guitar {
         this.state = inputs.length
           ? { kind: 'connected', name: inputs[0]!.name ?? 'MIDI guitar' }
           : { kind: 'none' };
+        // Look again at the next key or click: not every browser says when one is plugged in.
+        this.asked = inputs.length > 0;
       };
       access.onstatechange = wire;
       wire();

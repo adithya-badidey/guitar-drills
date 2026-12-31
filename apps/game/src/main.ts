@@ -911,12 +911,14 @@ function guitarLine(): string {
   switch (guitar.state.kind) {
     case 'connected':
       return `${guitar.state.name.replace(/ TP Guitar$/i, '')} ready`;
+    case 'asking':
+      return 'Allow MIDI: see the address bar';
     case 'waiting':
       return 'Press any key to begin';
     case 'none':
       return 'No guitar found: use keys A to K';
     case 'blocked':
-      return 'Allow MIDI in the browser';
+      return 'MIDI is blocked: allow it, reload';
     case 'unsupported':
       return 'No MIDI here: try Chrome or Firefox';
   }
