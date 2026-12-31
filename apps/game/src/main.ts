@@ -1073,7 +1073,7 @@ function drawPlay(s: Play): void {
     if (s.choice === 'listen') perform(s, s.pos);
     else settle(s);
     for (const n of s.reader.advance(s.pos)) {
-      s.stage.miss();
+      s.stage.miss(n);
       synth!.miss(now);
       for (const p of n.pitches) remember(settings.progress, p.midi, false);
     }

@@ -200,16 +200,15 @@ describe('the story', () => {
       const page = parseScore(level);
       const rows = page.bars / 2;
       for (let i = 0; i < 20; i++) {
-        const { scenes, acts } = tellStory(page, rows);
-        told.add(JSON.stringify([scenes, acts]));
-        expect([scenes.length, acts.length]).toEqual([rows, page.notes.length]);
+        const { scenes, stunts } = tellStory(page, rows);
+        told.add(JSON.stringify([scenes, stunts]));
+        expect([scenes.length, stunts.length]).toEqual([rows, page.notes.length]);
         expect([scenes[0], scenes.at(-1)]).toEqual(['foot', 'boss']);
         scenes.forEach((s, r) => expect(s).not.toBe(scenes[r - 1]));
-        acts.forEach((a, n) => {
-          expect(a.attack).not.toBe(acts[n - 1]?.attack);
-          const long = page.notes[n]!.beats >= 3;
-          if (long) expect(['stomp', 'barrage']).toContain(a.stunt);
-          else expect(a.stunt).not.toBe('stomp');
+        stunts.forEach((s, n) => {
+          expect(s).not.toBe(stunts[n - 1]);
+          if (page.notes[n]!.beats >= 3) expect(['stomp', 'barrage']).toContain(s);
+          else expect(s).not.toBe('stomp');
         });
       }
     }

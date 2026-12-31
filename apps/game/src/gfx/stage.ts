@@ -1,9 +1,8 @@
 /**
  * The play screen: two rows of sheet music on top, and below them the same row as a
  * battle. Every note is an enemy straight under its place on the page, as high as it is
- * written, and as big as it is long. It also brings an attack that
- * reaches the hero on its beat: read the note and they get out of it in style. What the
- * attack is, and how they escape, is the story's business.
+ * written, and as big as it is long. Read it and the hero takes it out; miss it and it
+ * jumps down on them. How the hero does it is the story's business.
  */
 import type { Level } from '../score/levels';
 import type { Note, Score } from '../score/notation';
@@ -35,7 +34,6 @@ interface Blast {
 const LASTS: Record<Stunt, number> = {
   flip: 26,
   slide: 22,
-  lean: 24,
   swing: 18,
   roll: 16,
   dash: 14,
@@ -43,9 +41,6 @@ const LASTS: Record<Stunt, number> = {
   stomp: 14,
   barrage: 30,
 };
-/** Bullets: how far ahead of the hero they meet, and pixels to a beat. */
-const MEET = 11;
-const SPEED = 64;
 const NEWS: Record<Scene, string> = {
   foot: 'Go! Go! Go!',
   cart: 'Take the cart!',
@@ -86,6 +81,8 @@ export class Stage {
   private cheerAt = -99;
   private cheerText = '';
   private hurtAt = -99;
+  /** the note that got away, and hit back */
+  private attacker = -1;
   private hp = 100;
   private hpText: { by: number; at: number } | null = null;
 
@@ -129,7 +126,7 @@ export class Stage {
     this.bossHit = this.frame;
     this.close = Math.max(0, this.close - 0.12);
     if (n.beats >= 2) this.shake = Math.min(6, 2 + n.beats);
-    this.stunt = { kind: this.story.acts[n.index]!.stunt, at: this.frame, note: n };
+    this.stunt = { kind: this.story.stunts[n.index]!, at: this.frame, note: n };
     const { streak } = this.reader;
     if (streak > 0 && streak % 8 === 0 && streak <= 24)
       this.cheer(['Double shot!', 'Triple shot!', 'Full power!'][streak / 8 - 1]!);
@@ -139,7 +136,8 @@ export class Stage {
     this.cheerText = text;
     this.cheerAt = this.frame;
   }
-  miss(): void {
+  miss(n: Note): void {
+    this.attacker = n.index;
     this.stunt = null;
     this.close = Math.min(1, this.close + 0.3);
     this.hurtAt = this.frame;
@@ -187,7 +185,6 @@ export class Stage {
     const x = turn ? run + (beatX(score, (row + 1) * per, row + 1) - BEHIND - run) * turn : run;
     this.heroX = Math.max(14, x);
     if (scene === 'chase') this.chaser(g, turn);
-    this.bullets(g, row, turn, beat);
     this.hero(g, row, turn, beat);
     this.fire(g, row, turn);
     g.restore();
@@ -332,13 +329,23 @@ export class Stage {
         }
       }
       // A tank holds out while the hero stomps on it, for as long as the note lasts.
-      const tank = lit && this.story.acts[n.index]!.stunt === 'stomp' && !this.wrecked.has(n.index);
+      const tank = lit && this.story.stunts[n.index]! === 'stomp' && !this.wrecked.has(n.index);
       if (tank && beat >= n.beat + n.beats - 0.5) this.wreck(n, x, y, row);
       if (!lit || tank) {
         for (const p of n.pitches) {
           const foe = foeFor(n.beats);
           const fy = 78 - (p.step + 7) * STEP - (foe === 'flier' ? 3 : 1) - bounce;
-          drawFoe(g, foe, x, fy, odd ? 1 : 0);
+          // Down onto the hero, and back up.
+          const since = this.frame - this.hurtAt;
+          const dive =
+            n.index === this.attacker && since < 24 ? Math.sin((since / 24) * Math.PI) : 0;
+          drawFoe(
+            g,
+            foe,
+            x + (this.heroX - shift + 4 - x) * dive,
+            fy + (FLOOR - 12 - fy) * dive,
+            odd ? 1 : 0,
+          );
         }
       }
       // The name comes after you've read it, never before.
@@ -418,84 +425,6 @@ export class Stage {
         row,
         at: this.frame + k * 3,
       });
-  }
-
-  private bullets(g: CanvasRenderingContext2D, row: number, turn: number, beat: number): void {
-    const { score, reader } = this;
-    g.save();
-    if (this.scene === 'cart') g.translate(0, -9);
-    const shell = (x: number, y: number, size: number) => {
-      const l = Math.round(x);
-      const t = Math.round(y);
-      g.fillStyle = '#181028';
-      g.fillRect(l - 1, t - 1, size + 4, size + 2);
-      g.fillStyle = '#f08050';
-      g.fillRect(l, t, size + 2, size);
-      g.fillStyle = '#f8f8d0';
-      g.fillRect(l, t, 2, size);
-      // A trail behind it.
-      g.fillStyle = '#a85838';
-      g.fillRect(l + size + 4, t + (size >> 1), 4, 1);
-    };
-    for (const n of score.notes) {
-      const away = n.beat - beat;
-      if (away > 2.2 || away < -1.6) continue;
-      const t = reader.tries[n.index]!;
-      if (t.state === 'miss') continue;
-      const { attack, stunt } = this.story.acts[n.index]!;
-      // A guitar swing sends it straight back.
-      if (t.state === 'hit' && stunt === 'swing') continue;
-      const waiting = t.state === 'open' && away <= 0;
-      // Not read yet: it hangs in the air, just short of the hero.
-      const x = this.heroX + MEET + (t.state === 'open' ? Math.max(0, away) : away * 1.6) * SPEED;
-      const spin = waiting ? 0 : this.frame >> 2;
-      const shiver = waiting ? this.frame % 2 : 0;
-      if (attack === 'shell') shell(x, FLOOR - 13 + shiver, n.beats >= 2 ? 4 : 3);
-      else if (attack === 'missile') {
-        shell(x, FLOOR - 20 + shiver, 4);
-        for (let k = 1; k < 5; k++) {
-          g.fillStyle = k % 2 ? '#c8c0d0' : '#8c8098';
-          const size = 5 - k;
-          g.fillRect(Math.round(x + 8 + k * 5), FLOOR - 19 - ((spin + k) % 3), size, size);
-        }
-      } else {
-        const ball = attack === 'boulder';
-        const size = ball ? 6 : 3;
-        // A grenade comes down in an arc; a boulder rolls.
-        const y = ball
-          ? FLOOR - 6
-          : FLOOR - 9 - Math.max(0, Math.sin(Math.min(1, Math.max(0, away)) * Math.PI)) * 34;
-        for (let dy = -size; dy <= size; dy++) {
-          const half = Math.floor(Math.sqrt(size * size - dy * dy));
-          g.fillStyle = Math.abs(dy) === size ? '#181028' : ball ? '#6c4c98' : '#48704c';
-          g.fillRect(Math.round(x) - half, Math.round(y) + dy + shiver, half * 2 + 1, 1);
-        }
-        g.fillStyle = ball ? '#a888d0' : '#f8f8d0';
-        const [dx, dy] = (
-          [
-            [-2, -2],
-            [2, -2],
-            [2, 2],
-            [-2, 2],
-          ] as const
-        )[spin % 4]!;
-        g.fillRect(
-          Math.round(x + (ball ? dx : dx / 2)),
-          Math.round(y + (ball ? dy : dy / 2)),
-          2,
-          2,
-        );
-      }
-    }
-    // A rest brings a volley overhead: stay down.
-    for (const m of score.marks) {
-      if (m.note !== null || turn || this.rowAt(m.beat) !== row) continue;
-      const p = beat - m.beat;
-      if (p < -0.6 || p > m.beats) continue;
-      for (let k = 0; k < 4; k++)
-        shell(this.heroX + 70 - p * 110 + k * 22, FLOOR - 21 - (k % 2) * 4, 3);
-    }
-    g.restore();
   }
 
   private hero(g: CanvasRenderingContext2D, row: number, turn: number, beat: number): void {
@@ -578,11 +507,8 @@ export class Stage {
           return;
         case 'slide':
           dust();
-          // On their back, feet first, under the bullet.
+          // On their back, feet first.
           drawHero(g, 'jump', x + Math.round(8 * arc), ground + 4, { turn: 3 });
-          return;
-        case 'lean':
-          drawHero(g, 'idle', x, ground, { lean: Math.round(13 * Math.min(1, arc * 1.4)) });
           return;
         case 'roll':
           dust();
@@ -638,8 +564,9 @@ export class Stage {
       (m) => m.note === null && beat >= m.beat && beat < m.beat + m.beats,
     );
     const still = beat < 0 || (reader.walk && !!next && next.beat - beat < 0.02);
-    const pose = resting ? 'duck' : still || riding ? 'idle' : `run${(this.frame >> 2) % 4}`;
-    drawHero(g, pose, x, ground);
+    const pose = resting || still || riding ? 'idle' : `run${(this.frame >> 2) % 4}`;
+    // A rest is a breath: they stand and nod to the beat.
+    drawHero(g, pose, x, ground, { lean: resting && beat % score.meter.pulse < 0.3 ? 3 : 0 });
   }
 
   /** Up onto a tank for as long as the note lasts, then off again. False once it's over. */
