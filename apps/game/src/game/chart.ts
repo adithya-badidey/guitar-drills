@@ -24,7 +24,12 @@ export interface Chart {
   readonly beats: number;
   /** pitch classes of the key's major scale */
   readonly scale: ReadonlySet<number>;
+  /** how each pitch class is spelled in this key */
+  readonly names: readonly string[];
 }
+
+const SHARPS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const FLATS = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 
 const II_V_I = [
   ['ii7', 4],
@@ -58,8 +63,12 @@ export function buildChart(key: string, tempo: number, laps = 8): Chart {
       beat += beats;
     }
   }
-  const scale = new Set(spellScale(tonic, scaleType('ionian')).map((n) => pitchClass(n.note)));
-  return { key, tempo, segments, beats: beat, scale };
+  const notes = spellScale(tonic, scaleType('ionian'));
+  // Notes outside the key follow its accidentals.
+  const names = [...(notes.some((n) => n.name.includes('♯')) ? SHARPS : FLATS)];
+  for (const n of notes) names[pitchClass(n.note)] = n.name;
+  const scale = new Set(notes.map((n) => pitchClass(n.note)));
+  return { key, tempo, segments, beats: beat, scale, names };
 }
 
 /** The segment sounding at a beat (the first during the count-in, the last after the end). */

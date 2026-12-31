@@ -21,6 +21,14 @@ describe('the chart', () => {
   });
 });
 
+describe('note names', () => {
+  it('follow the key', () => {
+    expect(buildChart('Gb', 80, 1).names[11]).toBe('C♭');
+    expect(buildChart('E', 80, 1).names[8]).toBe('G♯');
+    expect(buildChart('F', 80, 1).names[1]).toBe('D♭');
+  });
+});
+
 describe('landings', () => {
   it('takes the high road on a 3rd or 7th, the middle on root or 5th, the low road otherwise', () => {
     for (const [midi, route] of [

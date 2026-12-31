@@ -37,6 +37,7 @@ interface Star {
   beat: number;
   y: number;
   tone: Tone;
+  name: string;
 }
 
 export class LevelView {
@@ -56,7 +57,7 @@ export class LevelView {
   /** A note was played: hang it in the sky, so your solo draws a line. */
   note(beat: number, midi: number, tone: Tone, coin: boolean): void {
     const y = Math.max(44, Math.min(178, 178 - (midi - 40) * 2.6));
-    this.stars.push({ beat, y, tone });
+    this.stars.push({ beat, y, tone, name: this.chart.names[midi % 12]! });
     this.burst(HERO_X, y, TONE_COLOR[tone], coin ? 6 : 2);
   }
 
@@ -112,8 +113,8 @@ export class LevelView {
     g.save();
     g.translate(0, jolt);
     drawValley(g, camera, ROUTE_Y.low, this.frame);
-    this.drawConstellation(g, sx, beat);
     this.drawIslands(g, sx, beat);
+    this.drawConstellation(g, sx);
 
     const s = segmentAt(this.chart, beat);
     const since = beat - s.beat;
@@ -135,6 +136,10 @@ export class LevelView {
     // A small bob on every beat, to feel the time in the corner of your eye.
     const bob = pose === 'jump' ? 0 : ((beat % 1) + 1) % 1 < 0.2 ? 1 : 0;
     drawHero(g, pose, HERO_X, y + bob);
+    // The newest note, large and always in the same place, so a glance is enough.
+    const newest = this.stars.at(-1);
+    if (newest && beat - newest.beat < 0.6)
+      this.label(g, newest, HERO_X - 12 - (textWidth(newest.name, 2) + 4) / 2, y - 10, 2);
     this.drawParticles(g);
     g.restore();
     this.drawHud(g, beat);
@@ -197,11 +202,7 @@ export class LevelView {
     }
   }
 
-  private drawConstellation(
-    g: CanvasRenderingContext2D,
-    sx: (b: number) => number,
-    beat: number,
-  ): void {
+  private drawConstellation(g: CanvasRenderingContext2D, sx: (b: number) => number): void {
     this.stars = this.stars.filter((s) => sx(s.beat) > -60);
     let previous: Star | null = null;
     for (const s of this.stars) {
@@ -220,17 +221,23 @@ export class LevelView {
       }
       previous = s;
     }
-    for (const s of this.stars) {
-      const x = sx(s.beat);
-      const y = Math.round(s.y);
-      const big = beat - s.beat < 0.3 ? 1 : 0;
-      g.fillStyle = '#20142c';
-      g.fillRect(x - 3 - big, y - 2, 7 + big * 2, 5);
-      g.fillRect(x - 2, y - 3 - big, 5, 7 + big * 2);
-      g.fillStyle = TONE_COLOR[s.tone];
-      g.fillRect(x - 2 - big, y - 1, 5 + big * 2, 3);
-      g.fillRect(x - 1, y - 2 - big, 3, 5 + big * 2);
-    }
+    for (const s of this.stars) this.label(g, s, sx(s.beat), s.y, 1);
+  }
+
+  /** A note's name on a dark tile, centred on x and y. */
+  private label(g: CanvasRenderingContext2D, s: Star, x: number, y: number, scale: number): void {
+    const w = textWidth(s.name, scale) + 4;
+    const h = 7 * scale + 4;
+    const left = Math.round(x - w / 2);
+    const top = Math.round(y - h / 2);
+    g.fillStyle = '#20142c';
+    g.fillRect(left, top, w, h);
+    drawText(g, s.name, left + 2, top + 2, {
+      color: TONE_COLOR[s.tone],
+      scale,
+      shadow: null,
+      chord: true,
+    });
   }
 
   private drawParticles(g: CanvasRenderingContext2D): void {
