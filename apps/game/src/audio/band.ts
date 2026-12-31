@@ -1,11 +1,13 @@
 /**
- * The backing: scheduled a little ahead of the clock. It starts bare and grows with your
- * streak, so reading well is what builds the music.
+ * The backing: scheduled a little ahead of the clock. The beat is always there, loud and
+ * plain. The rest grows with your streak, so reading well is what builds the music.
  */
 import type { Score, Triad } from '../score/notation';
 import type { Synth } from './synth';
 
 const AHEAD = 0.2;
+/** Beats further apart than this, in seconds, get a soft tick halfway. */
+const FAR = 0.75;
 const bassNote = (pc: number) => 28 + ((pc - 4 + 12) % 12);
 const keysNote = (pc: number) => 48 + ((pc + 12) % 12);
 
@@ -30,6 +32,11 @@ export class Band {
     return meter.bar === 3 && meter.pulse === 1.5 ? 6 : meter.bar;
   }
 
+  /** No more music, after a knockout. */
+  stop(): void {
+    this.next = Infinity;
+  }
+
   tick(): void {
     const until = this.synth.ctx.currentTime + AHEAD;
     while (this.next <= this.score.beats * 2 && this.zero + (this.next / 2) * this.spb < until)
@@ -51,7 +58,8 @@ export class Band {
     const at = this.zero + beat * spb;
     const onPulse = Number.isInteger(beat / pulse);
     if (beat < 0) {
-      if (onPulse) synth.stick(at, beat === -this.countIn);
+      if (onPulse) synth.click(at, (beat + this.countIn) % bar === 0);
+      else if (pulse * spb > FAR) synth.hat(at, 0.8);
       return;
     }
     const inBar = beat % bar;
@@ -64,7 +72,10 @@ export class Band {
     }
     const chords = score.chords[Math.floor(beat / bar)]!.length;
     const change = inBar % (bar / chords) === 0;
-    if (onPulse) synth.hat(at, inBar === 0 ? 1 : 0.6);
+    if (onPulse) {
+      synth.click(at, inBar === 0);
+      synth.kick(at, inBar === 0 ? 0.8 : 0.45);
+    } else if (pulse * spb > FAR) synth.hat(at, 0.8);
     if (change)
       for (const pc of [chord.root, chord.third, chord.fifth])
         synth.keys(at, keysNote(pc), (spb * bar) / chords, 0.9);
@@ -79,10 +90,9 @@ export class Band {
       const back =
         bar === 4 ? inBar % 2 === 1 : pulse === 1.5 ? inBar === 1.5 : inBar > 0 && onPulse;
       if (back) synth.brush(at, bar === 3 && pulse === 1 ? 0.7 : 1.3);
-      else if (onPulse) synth.kick(at, inBar === 0 ? 0.6 : 0.4);
     }
     if (streak >= 16) {
-      if (!onPulse) synth.hat(at, 0.5);
+      if (!onPulse && pulse * spb <= FAR) synth.hat(at, 0.5);
       const notes = [chord.root, chord.fifth, chord.third, chord.fifth];
       synth.tone({
         at,

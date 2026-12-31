@@ -129,6 +129,8 @@ interface Play {
   last: number;
   line: string;
   paused: boolean;
+  /** when you were knocked out, by the audio clock */
+  downAt: number | null;
   /** how far Listen has played */
   heard: number;
 }
@@ -139,6 +141,8 @@ interface Results {
   speed: Speed;
   reader: Reader;
   percent: number;
+  /** knocked out before the end */
+  down: boolean;
   stars: number;
   record: boolean;
   row: number;
@@ -192,6 +196,7 @@ function open(level: Level, page: boolean, choice: Choice, again?: Score): void 
     line: '',
     paused: false,
     heard: 0,
+    downAt: null,
   };
   if (choice === 'listen') begin(screen);
 }
@@ -330,7 +335,7 @@ const cardRows: readonly {
 const following = (l: Level): Level | null => LEVELS[LEVELS.indexOf(l) + 1] ?? null;
 const stepAfter = (r: Results) =>
   nextStep({
-    percent: r.percent,
+    percent: r.down ? 0 : r.percent,
     speed: r.speed,
     page: r.page,
     next: following(r.level)?.place ?? null,
@@ -449,7 +454,7 @@ function settle(s: Play): void {
 }
 /** A note from the player, `heard` by the audio clock. Returns the note it was wrong for. */
 function take(s: Play, midi: number, heard: number): number | null {
-  if (s.choice === 'listen' || s.paused) return null;
+  if (s.choice === 'listen' || s.paused || s.reader.down) return null;
   const first = s.score.notes[0]!;
   if (!s.started) {
     // Reading the first note is what starts the page.
@@ -786,11 +791,17 @@ function drawResults(s: Results): void {
   g.fillRect(0, 0, W, H);
   // The colour floods back in, as far as you read.
   drawWorld(g, s.level.theme, 0, 60, Math.min(s.frame / 60, 1) * (s.percent / 100), frame);
-  drawText(g, s.percent >= 60 ? 'Mission complete' : 'Ink holds on', W / 2, 6, {
-    scale: 2,
-    align: 'center',
-    color: '#f8d848',
-  });
+  drawText(
+    g,
+    s.down ? 'Knocked out' : s.percent >= 60 ? 'Mission complete' : 'Ink holds on',
+    W / 2,
+    6,
+    {
+      scale: 2,
+      align: 'center',
+      color: '#f8d848',
+    },
+  );
   drawText(g, `${Math.round(Math.min(s.frame / 60, 1) * s.percent)}%`, W / 2, 26, {
     scale: 4,
     align: 'center',
@@ -1056,6 +1067,9 @@ function drawPlay(s: Play): void {
     s.pos = -1;
     text.shout = 'Look it over';
     text.line ??= 'Then play the first note';
+  } else if (s.downAt !== null) {
+    text.shout = 'Knocked out!';
+    over = now - s.downAt > 2.2;
   } else if (s.band) {
     s.pos = (now - synth!.latency - s.band.zero) / s.band.spb;
     if (s.choice === 'listen') perform(s, s.pos);
@@ -1064,6 +1078,10 @@ function drawPlay(s: Play): void {
       s.stage.miss();
       synth!.miss(now);
       for (const p of n.pitches) remember(settings.progress, p.midi, false);
+    }
+    if (s.reader.down) {
+      s.downAt = now;
+      s.band.stop();
     }
     if (s.pos < 0) {
       const { pulse } = s.score.meter;
@@ -1088,9 +1106,12 @@ function drawPlay(s: Play): void {
   if (s.choice === 'listen') return back();
   const { reader, level, page, choice: speed } = s;
   const { percent, score } = reader;
-  const record = finish(settings.progress, level.id, { percent, score, speed, page });
+  const { down } = reader;
+  // A knockout never counts as a pass, however much was read.
+  const counted = down ? Math.min(percent, 59) : percent;
+  const record = finish(settings.progress, level.id, { percent: counted, score, speed, page });
   save();
-  const earned = starsFor(percent, speed);
+  const earned = starsFor(counted, speed);
   screen = {
     name: 'results',
     level,
@@ -1098,6 +1119,7 @@ function drawPlay(s: Play): void {
     speed,
     reader,
     percent,
+    down,
     stars: earned,
     record,
     row: 0,

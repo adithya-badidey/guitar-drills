@@ -5,6 +5,10 @@ const WINDOW = 0.24;
 /** A slide's arrival is known a little late, so a miss waits this much longer, in seconds. */
 const GRACE = 0.15;
 const PERFECT = 0.07;
+/** Health, out of 100. Reading six notes in ten keeps you on your feet for most of a page. */
+const HEAL = 6;
+const HEAL_PERFECT = 8;
+const HURT = 12;
 
 export interface Try {
   state: 'open' | 'hit' | 'miss';
@@ -40,6 +44,7 @@ export class Reader {
   readonly strays: Stray[] = [];
   score = 0;
   streak = 0;
+  hp = 100;
   longest = 0;
   /** the note being waited for, when walking */
   cursor = 0;
@@ -110,12 +115,15 @@ export class Reader {
     this.longest = Math.max(this.longest, this.streak);
     this.score += (t.perfect ? 150 : 100) * this.times;
     this.cursor = n.index + 1;
+    this.hp = Math.min(100, this.hp + (t.perfect ? HEAL_PERFECT : HEAL));
     return { kind: 'hit', note: n, perfect: t.perfect };
   }
 
   private wrong(n: Note, midi: number, beat: number): Heard {
     const t = this.tries[n.index]!;
     t.wrongs++;
+    // Walking has no misses, so a wrong note is what hurts, once a note, but never fatally.
+    if (this.walk && t.wrongs === 1) this.hp = Math.max(HEAL, this.hp - HURT);
     t.clean = false;
     this.strays.push({ beat, midi });
     const aim = n.pitches.find((p) => !t.got.has(p.midi)) ?? n.pitches[0]!;
@@ -148,17 +156,22 @@ export class Reader {
 
   /** Lets go of notes whose time has passed. */
   advance(beat: number): Note[] {
-    if (this.walk) return [];
+    if (this.walk || this.down) return [];
     return this.page.notes.filter((n) => {
       const t = this.tries[n.index]!;
       if (t.state !== 'open' || beat < n.beat + this.reach(n) + GRACE / this.spb) return false;
       t.state = 'miss';
       t.clean = false;
       this.streak = 0;
+      this.hp = Math.max(0, this.hp - HURT);
       return true;
     });
   }
 
+  /** Knocked out: the page is over. */
+  get down(): boolean {
+    return this.hp <= 0;
+  }
   /** The score multiplier: up one every eight notes in a row, to four. */
   get times(): number {
     return Math.min(4, 1 + Math.floor(this.streak / 8));

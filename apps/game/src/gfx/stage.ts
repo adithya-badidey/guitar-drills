@@ -83,6 +83,8 @@ export class Stage {
   private cheerAt = -99;
   private cheerText = '';
   private hurtAt = -99;
+  private hp = 100;
+  private hpText: { by: number; at: number } | null = null;
 
   constructor(
     readonly level: Level,
@@ -188,6 +190,13 @@ export class Stage {
     g.restore();
 
     this.hud(g, bounce);
+    if (this.hpText && this.frame - this.hpText.at < 28) {
+      const { by, at } = this.hpText;
+      drawText(g, `${by > 0 ? '+' : ''}${by}`, this.heroX, H - 44 - ((this.frame - at) >> 1), {
+        align: 'center',
+        color: by > 0 ? '#90f070' : '#f86868',
+      });
+    }
     if (this.frame - this.cheerAt < 32 && !text.shout) {
       const rise = Math.min(6, this.frame - this.cheerAt);
       drawText(g, this.cheerText, W / 2, TOP + 12 - rise, {
@@ -223,12 +232,19 @@ export class Stage {
       g.fillRect(0, top, W, ROW_H);
       if (r === row && beat > -0.5) {
         const x = beatX(score, Math.min(beat, score.beats), r);
-        g.fillStyle = '#f8c848';
+        // It flashes on the beat, and carries the count: 1 2 3 4.
+        const { bar, pulse } = score.meter;
+        const at = Math.max(0, beat);
+        const phase = (at / pulse) % 1;
+        const flash = !reader.walk && phase < 0.2;
+        g.fillStyle = flash ? '#f89030' : '#f8d880';
         g.fillRect(x - 6, top, 13, ROW_H);
-        g.fillStyle = '#e07830';
-        g.fillRect(x - 3, top, 7, 1);
-        g.fillRect(x - 2, top + 1, 5, 1);
-        g.fillRect(x - 1, top + 2, 3, 1);
+        if (!reader.walk) {
+          const count = Math.floor((at % bar) / pulse + 1e-6) + 1;
+          g.fillStyle = count === 1 ? '#c02838' : '#2a1c3c';
+          g.fillRect(x - 6, top, 13, 9);
+          drawText(g, String(count), x - 2, top + 1, { color: '#f8f8f0', shadow: null });
+        }
       }
       drawRow(g, score, r, top, (i) => {
         const t = reader.tries[i]!;
@@ -479,6 +495,19 @@ export class Stage {
         );
     }
     this.heroY = ground;
+    if (reader.down) {
+      drawHero(g, 'jump', x, ground + 5, { turn: 3 });
+      // Seeing stars.
+      g.fillStyle = '#f8d848';
+      for (let k = 0; k < 3; k++)
+        g.fillRect(
+          Math.round(x - 10 + Math.cos(this.frame / 8 + k * 2.1) * 8),
+          Math.round(ground - 14 + Math.sin(this.frame / 8 + k * 2.1) * 3),
+          2,
+          2,
+        );
+      return;
+    }
     const hurt = this.frame - this.hurtAt;
     if (hurt < 26) {
       // Knocked flat, then back up.
@@ -721,28 +750,45 @@ export class Stage {
     g.fillStyle = '#181028';
     g.fillRect(0, 0, W, SHEET);
     const style = { shadow: null } as const;
-    drawText(g, String(reader.score).padStart(6, '0'), 4, 1, style);
-    if (reader.times > 1) drawText(g, `x${reader.times}`, 48, 1, { ...style, color: '#f8d848' });
-    // A heart that beats in time.
-    g.fillStyle = '#f04858';
+    // Health: a heart that beats in time, and ten blocks.
+    const { hp } = reader;
+    if (hp !== this.hp) this.hpText = { by: hp - this.hp, at: this.frame };
+    this.hp = hp;
+    const since = this.hpText ? this.frame - this.hpText.at : 99;
+    const low = hp <= 30;
+    g.fillStyle = low && this.frame % 20 < 8 ? '#f8f8f0' : '#f04858';
     ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'].forEach((r, y) =>
       [...r].forEach((c, x) => {
-        if (c === '#') g.fillRect(124 + x, 2 + y - (bounce ? 1 : 0), 1, bounce ? 2 : 1);
+        if (c === '#') g.fillRect(4 + x, 2 + y - (bounce ? 1 : 0), 1, bounce ? 2 : 1);
       }),
     );
+    for (let k = 0; k < 10; k++) {
+      const full = Math.max(0, Math.min(1, hp / 10 - k));
+      g.fillStyle = '#403858';
+      g.fillRect(14 + k * 6, 2, 5, 6);
+      g.fillStyle =
+        since < 8
+          ? this.hpText!.by > 0
+            ? '#e0ffd0'
+            : '#f8f8f0'
+          : low
+            ? '#f04858'
+            : hp <= 60
+              ? '#f8b030'
+              : '#58c858';
+      g.fillRect(14 + k * 6, 2, Math.ceil(5 * full), 6);
+    }
+    drawText(g, String(reader.score), 114, 1, { ...style, align: 'right' });
+    if (reader.times > 1) drawText(g, `x${reader.times}`, 118, 1, { ...style, color: '#f8d848' });
     if (reader.streak > 2)
-      drawText(g, `Run ${reader.streak}`, 118, 1, {
-        ...style,
-        align: 'right',
-        color: '#c8c0d8',
-      });
+      drawText(g, `Run ${reader.streak}`, 172, 1, { ...style, align: 'right', color: '#c8c0d8' });
     drawText(g, `${reader.percent}%`, 252, 1, { ...style, align: 'right' });
     g.fillStyle = '#403858';
-    g.fillRect(146, 3, 76, 4);
+    g.fillRect(178, 3, 48, 4);
     g.fillStyle = reader.percent >= 95 ? '#f8d848' : reader.percent >= 60 ? '#90d860' : '#48a0d0';
-    g.fillRect(146, 3, Math.round(reader.percent * 0.76), 4);
+    g.fillRect(178, 3, Math.round(reader.percent * 0.48), 4);
     // Star marks on the bar.
     g.fillStyle = '#f8f8f0';
-    for (const p of [60, 80, 95]) g.fillRect(146 + Math.round(p * 0.76), 2, 1, 6);
+    for (const p of [60, 80, 95]) g.fillRect(178 + Math.round(p * 0.48), 2, 1, 6);
   }
 }

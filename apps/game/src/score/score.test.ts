@@ -117,6 +117,26 @@ describe('reading in time', () => {
     expect(r.play(m('C5'), 5.05)).toBeNull();
     expect(r.strays).toEqual([]);
   });
+  it('takes health for a miss, gives some back for a hit, and knocks you out at none', () => {
+    const r = new Reader(page, 1, false);
+    r.advance(0.5);
+    expect(r.hp).toBe(88);
+    r.play(m('D5'), 1.15);
+    expect(r.hp).toBe(94);
+    r.play(m('E5'), 2);
+    expect(r.hp).toBe(100);
+    const long = parseScore(text(Array(6).fill('C5q C5q C5q C5q').join(' | ')));
+    const lost = new Reader(long, 1, false);
+    lost.advance(8.5);
+    expect([lost.down, lost.hp]).toEqual([true, 0]);
+    const walking = new Reader(long, 1, true);
+    for (let i = 0; i < 24; i++) {
+      walking.play(61, 0);
+      walking.play(61, 0);
+      walking.play(60, 0);
+    }
+    expect(walking.down).toBe(false);
+  });
   it('forgives the start of a slide', () => {
     const r = new Reader(page, 1, false);
     r.play(m('B4'), 0);

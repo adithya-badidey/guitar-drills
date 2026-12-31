@@ -274,6 +274,18 @@ export class Synth {
   }
 
   // --- The kit ---
+  /** The beat itself: high and hard, so it cuts through whatever else is playing. */
+  click(at: number, strong: boolean): void {
+    this.tone({
+      at,
+      midi: strong ? 95 : 88,
+      length: 0.06,
+      gain: strong ? 0.2 : 0.14,
+      wave: 'square',
+      cutoff: 7000,
+    });
+    this.noise(at, 0.025, strong ? 0.22 : 0.15, 'highpass', 4000);
+  }
   kick(at: number, v = 1): void {
     this.tone({
       at,

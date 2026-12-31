@@ -5,6 +5,7 @@ A 16-bit style run-and-gun that teaches you to read sheet music on guitar. The I
 - **The battle is the page.** Each note is an enemy straight below it: as high as it's written, and as big as it is long. Eighths fly, quarters march, half notes carry shields, whole notes are tanks. Each one brings an attack that lands on its beat; read it right and the Sergeant gets out of it in style. On a rest, you duck.
 - **The story is new every time.** Attacks, stunts and scenes are shuffled: on foot, in a runaway cart, chased by something with teeth, and always a boss on the last line.
 - **Reading well builds the music.** Notes in a row add bass, drums and melody to the band, and shots to your weapon.
+- **Health:** a miss costs 12 of 100, and a note read right gives back 6, or 8 if it's perfectly in time. At none, the page is over. In _Walk_, wrong notes hurt but can't knock you out.
 - **Fresh pages** are new music at a level's difficulty, never the same twice, with more of the notes you miss. That's where reading is really practised, because you can't play them from memory.
 - **Speeds:** _Walk_ waits for you, _Slow_ and _Full_ have a band, _Listen_ plays the page.
 
