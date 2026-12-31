@@ -167,6 +167,39 @@ describe('reading in time', () => {
     r.play(m('C5'), 0.1);
     expect(r.tries[0]).toMatchObject({ state: 'hit', clean: true });
   });
+  it('checks how long notes are held, by their written length', () => {
+    const long = parseScore(text('C5h D5h | E5q rq F5h | G5e A5e B4q C5h'));
+    const r = new Reader(long, 1, false, 60);
+    const play = (p: string, from: number, to: number) => {
+      const h = r.play(m(p), from);
+      if (h?.kind === 'hit') r.release(h.note.index, to);
+      return r.hold(h!.note, to + 0.3);
+    };
+    expect(play('C5', 0, 1.8)).toBe('full');
+    expect(play('D5', 2, 3)).toBe('short');
+    expect(play('E5', 4, 5.9)).toBe('over');
+    expect(play('F5', 6.1, 7.8)).toBe('full');
+    expect(play('G5', 8, 8.1)).toBeNull();
+    expect(r.held()).toEqual([
+      { beats: 2, right: 2, of: 3 },
+      { beats: 1, right: 0, of: 1 },
+    ]);
+    const { hp } = r;
+    expect(r.holds(9).map((h) => h.hold)).toEqual(['full', 'short', 'over', 'full']);
+    expect([r.holds(9), r.hp]).toEqual([[], hp]);
+  });
+  it('asks no more of a hold than the pickup can follow, and nothing if that is unknown', () => {
+    const long = parseScore(text('C5w'));
+    const hold = (follows: number | null, until: number | null, now: number) => {
+      const r = new Reader(long, 1, false, follows);
+      r.play(m('C5'), 0);
+      r.release(0, until);
+      return r.hold(long.notes[0]!, now);
+    };
+    expect([hold(60, 1, 2), hold(1, 1, 2), hold(1, 0.5, 2)]).toEqual(['short', 'full', 'short']);
+    expect([hold(null, 1, 2), hold(0, 1, 2)]).toEqual([null, null]);
+    expect([hold(60, null, 1), hold(60, 1, 1.1)]).toEqual(['ringing', 'ringing']);
+  });
   it('needs every note of a chord', () => {
     const r = new Reader(page, 1, false);
     expect(r.play(m('E4'), 6)).toMatchObject({ kind: 'part' });

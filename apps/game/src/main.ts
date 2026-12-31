@@ -29,7 +29,7 @@ import {
   stageFor,
   type StageName,
 } from './score/progress';
-import { Reader } from './score/reader';
+import { Reader, type Heard } from './score/reader';
 
 /** How long a slide or bend must rest on a pitch to count as a note, in seconds. */
 const PASSING = 0.13;
@@ -55,6 +55,8 @@ const settings = {
   guitarSound: false,
   /** how late the guitar's notes arrive, in seconds, from the timing check */
   delay: 0.03,
+  /** how long the guitar's notes can be followed, in seconds, from the hold test; 0 is not at all */
+  follows: null as number | null,
   /** the pickup's Bend Range setting, in semitones */
   bendRange: 2,
   patch: readPatch(undefined),
@@ -153,6 +155,15 @@ interface Results {
   row: number;
   frame: number;
 }
+/** The hold test: one note to every four clicks. */
+interface Holding {
+  name: 'holding';
+  zero: number;
+  sent: number;
+  /** each note's start and length, in seconds; no length while it rings */
+  notes: { id: number; at: number; length: number | null }[];
+  result: number | null;
+}
 type Screen =
   | { name: 'map'; row: number }
   | { name: 'card'; level: Level; choice: Choice }
@@ -160,6 +171,7 @@ type Screen =
   | { name: 'check'; pick: Pick | null; now: Pick | Move | null; seen: string }
   | { name: 'synth'; row: number }
   | { name: 'timing'; zero: number; sent: number; offs: number[]; result: number | null }
+  | Holding
   | Play
   | Results;
 /** On the map, 0 to 11 are sections and the rest is the menu under them. */
@@ -183,7 +195,7 @@ function open(level: Level, choice: Choice): void {
     boss === null ? freshPage(level, (m) => need(settings.progress, m)) : songPage(level, boss);
   const stage = choice === 'listen' ? 'run' : choice;
   const spb = 60 / (score.tempo * RATE[stage]) / score.meter.pulse;
-  const reader = new Reader(score, spb, choice === 'slow');
+  const reader = new Reader(score, spb, choice === 'slow', settings.follows);
   screen = {
     name: 'play',
     level,
@@ -223,6 +235,10 @@ function timing(): void {
   const s = wake();
   screen = { name: 'timing', zero: s.ctx.currentTime + 0.6, sent: 0, offs: [], result: null };
 }
+function holding(): void {
+  const s = wake();
+  screen = { name: 'holding', zero: s.ctx.currentTime + 0.6, sent: 0, notes: [], result: null };
+}
 function quiet(): void {
   if (!synth) return;
   // Drop anything still scheduled by starting again with a fresh sound engine.
@@ -246,7 +262,7 @@ function back(): void {
   } else if (screen.name === 'notebook') toMap(12);
   else if (screen.name === 'synth') toMap(13);
   else if (screen.name === 'check') toMap(14);
-  else if (screen.name === 'timing') toMap(15);
+  else if (screen.name === 'timing' || screen.name === 'holding') toMap(15);
   else toMap();
 }
 function pause(on: boolean): void {
@@ -318,6 +334,9 @@ const BAR_STEP = 8;
 
 const GRID = 0.6;
 const TAPS = 12;
+/** The hold test: a bar to listen, then four notes. */
+const HOLD_TAPS = 20;
+const HOLD_BAR = 4;
 
 const MENU: readonly (readonly [string, () => void])[] = [
   ['Notebook', () => void (screen = { name: 'notebook', at: 9 })],
@@ -373,17 +392,41 @@ interface Live {
   settled: boolean;
   string: number | null;
   voice: LeadVoice | null;
+  from: 'guitar' | 'keys';
   /** the note on the page this was wrong for, if it was */
   wrong: number | null;
+  /** the note on the page this is, while it's being held */
+  read: number | null;
+  /** when the string stopped, in performance time */
+  ended: number | null;
 }
 const live = new Map<number, Live>();
 
+/** The string behind a note stopped or moved on, at this performance time. */
+function letGo(l: Live, time: number): void {
+  l.ended = time;
+  if (l.read === null || screen.name !== 'play' || !screen.band) return;
+  const { band, reader } = screen;
+  reader.release(l.read, (heardAt({ time, from: l.from }) - band.zero) / band.spb);
+}
+/** Gives what was played to the page, and remembers which note it was. */
+function give(s: Play, l: Live, midi: number, heard: number): void {
+  const h = take(s, midi, heard);
+  l.wrong = h?.kind === 'wrong' ? h.note.index : null;
+  l.read = h && h.kind !== 'wrong' ? h.note.index : null;
+}
 function onGesture(e: Gesture): void {
   if (!synth || synth.ctx.state !== 'running') return;
   const now = synth.ctx.currentTime;
   if (e.type === 'end') {
     // A slide lifts off one note just before the next, so wait a moment before fading.
-    live.get(e.id)?.voice?.release((CONNECTED + 10) / 1000);
+    const l = live.get(e.id);
+    l?.voice?.release((CONNECTED + 10) / 1000);
+    if (l) letGo(l, e.time);
+    if (screen.name === 'holding') {
+      const n = screen.notes.find((x) => x.id === e.id);
+      if (n) n.length = e.time / 1000 - n.at;
+    }
     return;
   }
   if (e.type === 'ghost') {
@@ -403,8 +446,16 @@ function onGesture(e: Gesture): void {
     l.voice?.to(e.midi);
     if (screen.name === 'check')
       Object.assign(screen, { now: e, seen: techniqueText(e, screen.pick) });
-    if (Math.abs(e.midi - l.midi) >= 0.65)
-      Object.assign(l, { midi: Math.round(e.midi), at: now, settled: false });
+    if (Math.abs(e.midi - l.midi) >= 0.65) {
+      letGo(l, e.time);
+      Object.assign(l, {
+        midi: Math.round(e.midi),
+        at: now,
+        settled: false,
+        read: null,
+        ended: null,
+      });
+    }
     return;
   }
   const voice =
@@ -413,7 +464,19 @@ function onGesture(e: Gesture): void {
       : null;
   // A string plays one note at a time: a new pluck stops the old one.
   if (e.string !== null)
-    for (const l of live.values()) if (l.string === e.string) l.voice?.release(0, 0.02);
+    for (const l of live.values())
+      if (l.string === e.string) {
+        l.voice?.release(0, 0.02);
+        if (l.ended === null) letGo(l, e.time);
+      }
+  // The same note on the same string, straight after: the pickup blinked.
+  const same = [...live.values()].findLast(
+    (l) =>
+      e.string !== null &&
+      l.string === e.string &&
+      l.midi === Math.round(e.midi) &&
+      e.time - (l.ended ?? 0) < 120,
+  );
   // Only the last few notes can still be ringing.
   for (const [id, l] of live) if (now - l.at > 14) live.delete(id);
   live.set(e.id, {
@@ -422,7 +485,10 @@ function onGesture(e: Gesture): void {
     settled: true,
     string: e.string,
     voice,
+    from: e.from,
     wrong: null,
+    read: null,
+    ended: null,
   });
   if (screen.name === 'check') Object.assign(screen, { pick: e, now: e, seen: '' });
   else if (screen.name === 'timing') {
@@ -431,8 +497,21 @@ function onGesture(e: Gesture): void {
     const t = heardAt(e) + (e.from === 'guitar' ? settings.delay : 0) - screen.zero;
     const click = Math.round(t / GRID);
     if (click >= 4 && click < TAPS) screen.offs.push(t - click * GRID);
-  } else if (screen.name === 'play')
-    live.get(e.id)!.wrong = take(screen, Math.round(e.midi), heardAt(e));
+  } else if (screen.name === 'holding') {
+    if (screen.result !== null || e.velocity < 25) return;
+    const click = Math.round((heardAt(e) - screen.zero) / GRID);
+    if (click < HOLD_BAR - 1 || click >= HOLD_TAPS) return;
+    const last = screen.notes.at(-1);
+    if (last && last.length === null) last.length = e.time / 1000 - last.at;
+    screen.notes.push({ id: e.id, at: e.time / 1000, length: null });
+  } else if (screen.name === 'play') {
+    const l = live.get(e.id)!;
+    give(screen, l, Math.round(e.midi), heardAt(e));
+    if (l.read === null && same && same.read !== null) {
+      l.read = same.read;
+      screen.reader.release(l.read, null);
+    }
+  }
 }
 function techniqueText(e: Pick | Move, pick: Pick | null): string {
   if (e.type !== 'move' || !pick) return '';
@@ -447,11 +526,11 @@ function settle(s: Play): void {
   for (const l of live.values()) {
     if (l.settled || now - l.at < PASSING) continue;
     l.settled = true;
-    take(s, l.midi, l.at - synth!.latency - settings.delay);
+    give(s, l, l.midi, l.at - synth!.latency - settings.delay);
   }
 }
-/** A note from the player, `heard` by the audio clock. Returns the note it was wrong for. */
-function take(s: Play, midi: number, heard: number): number | null {
+/** A note from the player, `heard` by the audio clock. Returns what it was on the page. */
+function take(s: Play, midi: number, heard: number): Heard | null {
   if (s.choice === 'listen' || s.paused || s.reader.down) return null;
   const first = s.score.notes[0]!;
   if (!s.started) {
@@ -484,7 +563,7 @@ function take(s: Play, midi: number, heard: number): number | null {
       : `That was ${NAMES[midi % 12]}. Go ${h.way > 0 ? 'higher' : 'lower'}`;
     if (s.reader.tries[h.note.index]!.wrongs >= 2) help(s);
   }
-  return h.kind === 'wrong' ? h.note.index : null;
+  return h;
 }
 /** Walking has no band, so each new chord sounds with your note. */
 function chord(s: Play, beat: number, at: number): void {
@@ -565,7 +644,8 @@ addEventListener('keydown', (e) => {
     return save();
   }
   if (enter) {
-    if (screen.name !== 'play') back();
+    if (screen.name === 'timing' && screen.result) holding();
+    else if (screen.name !== 'play') back();
     else if (screen.started) pause(!screen.paused);
     else begin(screen);
     return;
@@ -635,6 +715,8 @@ canvas.addEventListener('pointerdown', (e) => {
     }
     case 'play':
       return screen.started ? pause(!screen.paused) : begin(screen);
+    case 'timing':
+      return screen.result ? holding() : back();
     default:
       back();
   }
@@ -647,8 +729,9 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => {
   if (!synth || synth.ctx.state !== 'running') return;
   if (screen.name === 'play') screen.band?.tick();
-  if (screen.name === 'timing' && screen.result === null) {
-    while (screen.sent < TAPS && screen.zero + screen.sent * GRID < synth.ctx.currentTime + 0.2) {
+  if ((screen.name === 'timing' || screen.name === 'holding') && screen.result === null) {
+    const taps = screen.name === 'timing' ? TAPS : HOLD_TAPS;
+    while (screen.sent < taps && screen.zero + screen.sent * GRID < synth.ctx.currentTime + 0.2) {
       synth.stick(screen.zero + screen.sent * GRID, screen.sent % 4 === 0);
       screen.sent++;
     }
@@ -727,7 +810,7 @@ const MENU_TEXT = [
   'Every note, and how well you know it',
   "Your guitar's synth, and effects",
   'See what the guitar is sending',
-  "Allow for the guitar's delay",
+  'Test its delay, and holding notes',
 ];
 function guitarLine(): string {
   switch (guitar.state.kind) {
@@ -796,6 +879,13 @@ function drawCard(c: Card): void {
   drawHero(g, `run${(frame >> 3) % 4}`, 20, H - WORLD_H + FLOOR);
   stars(m.beaten.length, 230, 205);
 }
+const LENGTHS: Record<number, string> = {
+  1: 'Quarter notes',
+  1.5: 'Dotted quarters',
+  2: 'Half notes',
+  3: 'Dotted halves',
+  4: 'Whole notes',
+};
 const RESULT_Y = 197;
 const RESULT_STEP = 10;
 function drawResults(s: Results): void {
@@ -853,6 +943,22 @@ function drawResults(s: Results): void {
       : `${Math.abs(lean)} ms ${lean < 0 ? 'early' : 'late'}`;
   drawText(g, s.record ? 'New best score!' : `Score ${reader.score}`, 6, 86, {});
   drawText(g, time, W - 6, 86, { align: 'right' });
+  const held = reader.held();
+  const checked = held.reduce((a, h) => a + h.of, 0);
+  if (checked) {
+    const right = held.reduce((a, h) => a + h.right, 0);
+    drawText(g, `Held ${Math.round((100 * right) / checked)}%`, W / 2, 86, { align: 'center' });
+  }
+  // The length that went worst, if any did.
+  const [worst] = held
+    .filter((h) => h.right < h.of)
+    .sort((a, b) => a.right / a.of - b.right / b.of || b.of - a.of);
+  const advice = worst
+    ? `${LENGTHS[worst.beats] ?? 'Long notes'}: held ${worst.right} of ${worst.of}`
+    : settings.follows === null && !reader.waits
+      ? 'To check your holds, run Timing'
+      : '';
+  if (s.boss === null) drawText(g, advice, W / 2, 75, { align: 'center', lower: true });
   g.fillStyle = '#181028';
   g.fillRect(0, WORLD_H, W, H - WORLD_H);
   const trouble = reader.trouble().slice(0, 3);
@@ -866,7 +972,7 @@ function drawResults(s: Results): void {
     );
   } else {
     drawText(g, 'Every note!', W / 2, 124, { ...gold, scale: 3, align: 'center' });
-    drawText(g, 'Nothing to fix here.', W / 2, 156, { ...plain, align: 'center' });
+    drawText(g, advice || 'Nothing to fix here.', W / 2, 156, { ...plain, align: 'center' });
   }
   // The way through a section, and how far along it you are.
   const path = ['Slow', 'Walk', 'Run', 'Final boss'];
@@ -1070,11 +1176,58 @@ function drawTiming(s: Extract<Screen, { name: 'timing' }>): void {
     );
     drawText(
       g,
-      Number.isNaN(s.result) ? 'Go back and try again.' : 'Saved. The game allows for it.',
+      Number.isNaN(s.result) ? 'Go back and try again.' : 'Saved. Now test holding notes.',
       W / 2,
       150,
       { align: 'center', shadow: null },
     );
+  }
+  drawText(g, s.result ? 'Enter: the hold test   Esc: back' : 'Enter to go back', W / 2, 192, {
+    ...dim,
+    align: 'center',
+  });
+}
+/** Finds how long the pickup can follow a note that you know was held. */
+function drawHolding(s: Holding): void {
+  panel('Holding');
+  const lines = [
+    'Listen to four clicks.',
+    'Then play a note on every 1,',
+    'and let it ring until the next 1.',
+  ];
+  lines.forEach((l, i) => drawText(g, l, W / 2, 48 + i * 11, { ...dim, align: 'center' }));
+  const t = synth ? synth.ctx.currentTime - synth.latency - s.zero : 0;
+  const n = Math.floor(t / GRID);
+  if (n >= 0 && n < HOLD_TAPS)
+    drawText(g, String((n % HOLD_BAR) + 1), W / 2, 86, { ...gold, align: 'center', scale: 3 });
+  const whole = HOLD_BAR * GRID;
+  const now = performance.now() / 1000;
+  s.notes.slice(0, 4).forEach((x, i) => {
+    const length = Math.min(whole, x.length ?? now - x.at);
+    g.fillStyle = '#483c60';
+    g.fillRect(58, 114 + i * 9, 140, 6);
+    g.fillStyle = '#90d860';
+    g.fillRect(58, 114 + i * 9, Math.round((140 * length) / whole), 6);
+  });
+  if (s.result === null && t > HOLD_TAPS * GRID + 0.2) {
+    const lengths = s.notes.map((x) => Math.min(whole, x.length ?? whole));
+    if (lengths.length >= 3) {
+      s.result = median(lengths);
+      // Followed almost to the end: trust it for any length. Lost at once: don't check at all.
+      settings.follows = s.result >= whole * 0.8 ? 60 : s.result < 0.5 ? 0 : s.result;
+      save();
+    } else s.result = NaN;
+  }
+  if (s.result !== null) {
+    const [head, more] = Number.isNaN(s.result)
+      ? ['Not enough notes', 'Go back and try again.']
+      : settings.follows === 60
+        ? ['Holds: on', 'Your guitar reports them well.']
+        : settings.follows
+          ? [`Holds: up to ${s.result.toFixed(1)} s`, 'Longer notes only need that much.']
+          : ['Holds: off', `It loses notes after ${s.result.toFixed(1)} s.`];
+    drawText(g, head, W / 2, 158, { align: 'center', color: '#f08050', shadow: null });
+    drawText(g, more, W / 2, 171, { ...dim, align: 'center' });
   }
   drawText(g, 'Enter to go back', W / 2, 192, { ...dim, align: 'center' });
 }
@@ -1087,6 +1240,7 @@ function perform(s: Play, beat: number): void {
     for (const p of n.pitches)
       synth!.lead(synth!.ctx.currentTime, p.midi, 80).release(n.beats * s.spb * 0.9, 0.08);
     for (const p of n.pitches) s.reader.play(p.midi, n.beat);
+    s.reader.release(n.index, n.beat + n.beats * 0.9);
     s.stage.hit(n, false, 1);
   }
 }
@@ -1113,6 +1267,7 @@ function drawPlay(s: Play): void {
       s.stage.miss(n);
       for (const p of n.pitches) remember(settings.progress, p.midi, false);
     }
+    for (const { note, hold } of s.reader.holds(s.pos)) s.stage.held(hold, note.beats);
     if (s.reader.down) {
       s.downAt = now;
       s.band.stop();
@@ -1187,6 +1342,9 @@ function draw(): void {
       break;
     case 'timing':
       drawTiming(screen);
+      break;
+    case 'holding':
+      drawHolding(screen);
       break;
     case 'results':
       drawResults(screen);

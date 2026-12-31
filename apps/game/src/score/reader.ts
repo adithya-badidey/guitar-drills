@@ -5,6 +5,16 @@ const WINDOW = 0.24;
 /** A slide's arrival is known a little late, so a miss waits this much longer, in seconds. */
 const GRACE = 0.15;
 const PERFECT = 0.07;
+/** A note is held if it rings for this much of its length: hands need time to move. */
+const HELD = 0.7;
+/** A pickup that loses notes early is asked for this much of what it can follow. */
+const TRUST = 0.8;
+/** How long a string may still ring into a rest, in seconds. */
+const SPILL = 0.35;
+/** A string that starts again this soon never really stopped, in seconds. */
+const BLINK = 0.15;
+/** Only notes this long are checked, in quarter notes: shorter ones are over too soon to tell. */
+const CHECKED = 1;
 /** Health, out of 100. Reading six notes in ten keeps you on your feet for most of a page. */
 const HEAL = 6;
 const HEAL_PERFECT = 8;
@@ -20,7 +30,14 @@ export interface Try {
   wrongs: number;
   helped: boolean;
   readonly got: Set<number>;
+  /** when it began to ring and when it stopped, in quarter notes; none if never, or not yet */
+  from: number | null;
+  until: number | null;
+  /** the hold has been announced */
+  told: boolean;
 }
+/** `ringing`: too soon to say. `over`: it rang on into a rest. */
+export type Hold = 'ringing' | 'full' | 'short' | 'over';
 export type Heard =
   | { readonly kind: 'hit'; readonly note: Note; readonly perfect: boolean }
   /** one note of a chord: the rest are still to come */
@@ -49,11 +66,15 @@ export class Reader {
   /** the note being waited for, when the page waits */
   cursor = 0;
 
-  /** `spb`: seconds to a quarter note. `waits`: no clock, the page waits for you. */
+  /**
+   * `spb`: seconds to a quarter note. `waits`: no clock, the page waits for you.
+   * `follows`: how long the pickup can follow a note, in seconds, or null if not known.
+   */
   constructor(
     readonly page: Score,
     readonly spb: number,
     readonly waits: boolean,
+    readonly follows: number | null = null,
   ) {
     this.tries = page.notes.map(() => ({
       state: 'open',
@@ -63,6 +84,9 @@ export class Reader {
       wrongs: 0,
       helped: false,
       got: new Set(),
+      from: null,
+      until: null,
+      told: false,
     }));
   }
 
@@ -109,6 +133,7 @@ export class Reader {
     if (n.pitches.some((p) => !t.got.has(p.midi))) return { kind: 'part', note: n };
     t.state = 'hit';
     t.off = off;
+    t.from = n.beat + off / this.spb;
     t.perfect = Math.abs(off) <= PERFECT && t.wrongs === 0 && t.clean;
     if (this.waits && !t.clean) this.streak = 0;
     else this.streak++;
@@ -152,6 +177,50 @@ export class Reader {
     this.strays.splice(at, 1);
     t.wrongs--;
     t.clean = !t.wrongs && !t.helped;
+  }
+
+  /** A string stopped, or with null, turned out to be still ringing. */
+  release(index: number, beat: number | null): void {
+    const t = this.tries[index];
+    if (t?.state === 'hit') t.until = beat;
+  }
+  /** How a note is being held, or null if that isn't checked. */
+  hold(n: Note, now: number): Hold | null {
+    const t = this.tries[n.index]!;
+    if (this.waits || !this.follows || t.state !== 'hit' || t.from === null) return null;
+    if (n.beats < CHECKED) return null;
+    const until = Math.min(t.until ?? now, now);
+    const end = n.beat + n.beats;
+    const next = this.page.notes[n.index + 1];
+    const rest = next && next.beat > end + 1e-6;
+    if (rest && until > end + SPILL / this.spb) return 'over';
+    if (until - t.from >= Math.min(n.beats * HELD, (this.follows * TRUST) / this.spb))
+      return 'full';
+    return t.until !== null && now - t.until > BLINK / this.spb ? 'short' : 'ringing';
+  }
+  /** Holds decided since last asked, each told once. Holding well earns points. */
+  holds(now: number): { note: Note; hold: Hold }[] {
+    return this.page.notes.flatMap((note) => {
+      const t = this.tries[note.index]!;
+      const hold = t.told ? null : this.hold(note, now);
+      if (!hold || hold === 'ringing') return [];
+      t.told = true;
+      if (hold === 'full') this.score += 50 * this.times;
+      return [{ note, hold }];
+    });
+  }
+  /** Of the notes checked, how many were held right, by length, longest first. */
+  held(): { beats: number; right: number; of: number }[] {
+    const found = new Map<number, { beats: number; right: number; of: number }>();
+    for (const n of this.page.notes) {
+      const hold = this.hold(n, Infinity);
+      if (!hold) continue;
+      const f = found.get(n.beats) ?? { beats: n.beats, right: 0, of: 0 };
+      f.of++;
+      if (hold === 'full') f.right++;
+      found.set(n.beats, f);
+    }
+    return [...found.values()].sort((a, b) => b.beats - a.beats);
   }
 
   /** Lets go of notes whose time has passed. */

@@ -6,7 +6,7 @@
  */
 import type { Level } from '../score/levels';
 import type { Note, Score } from '../score/notation';
-import type { Reader } from '../score/reader';
+import type { Hold, Reader } from '../score/reader';
 import { tellStory, type Scene, type Story, type Stunt } from '../score/story';
 import type { Fx } from '../audio/synth';
 import { drawText, textWidth } from './font';
@@ -152,6 +152,12 @@ export class Stage {
       this.cheer(['Double shot!', 'Triple shot!', 'Full power!'][streak / 8 - 1]!);
     } else if (perfect && this.frame - this.cheerAt > 40) this.cheer('Perfect');
   }
+  /** Says how a long note was held. */
+  held(hold: Hold, beats: number): void {
+    if (hold === 'short') this.cheer('Hold it longer');
+    else if (hold === 'over') this.cheer('Stop it for the rest');
+    else if (beats >= 2) this.cheer('Held!');
+  }
   private cheer(text: string): void {
     this.cheerText = text;
     this.cheerAt = this.frame;
@@ -226,8 +232,8 @@ export class Stage {
       const rise = Math.min(6, this.frame - this.cheerAt);
       drawText(g, this.cheerText, W / 2, TOP + 12 - rise, {
         align: 'center',
-        color: this.cheerText === 'Perfect' ? '#f8f8f0' : '#f8d848',
-        scale: this.cheerText === 'Perfect' ? 1 : 2,
+        color: this.cheerText.endsWith('!') ? '#f8d848' : '#f8f8f0',
+        scale: this.cheerText.endsWith('!') && this.cheerText !== 'Held!' ? 2 : 1,
       });
     }
     if (text.shout)
@@ -287,6 +293,7 @@ export class Stage {
           drawText(g, String(count), x - 2, top + 1, { color: '#f8f8f0', shadow: null });
         }
       }
+      this.tails(g, r, top, beat);
       drawRow(g, score, r, top, (i) => {
         const t = reader.tries[i]!;
         return t.state === 'miss'
@@ -315,6 +322,27 @@ export class Stage {
     g.restore();
     g.fillStyle = '#2a1c3c';
     g.fillRect(0, SHEET + ROW_H * 2, W, 1);
+  }
+
+  /** How long each note rang, over how long it's written. Shown once played, never before. */
+  private tails(g: CanvasRenderingContext2D, row: number, top: number, beat: number): void {
+    const { score, reader } = this;
+    const last = (row + 1) * rowBeats(score) - 0.05;
+    for (const n of score.notes) {
+      const t = reader.tries[n.index]!;
+      if (this.rowAt(n.beat) !== row || t.from === null || reader.waits || n.beats < 1) continue;
+      const hold = reader.hold(n, beat);
+      const x = beatX(score, n.beat, row) + 5;
+      const to = (at: number) => Math.max(0, beatX(score, Math.min(at, last), row) - x);
+      for (const p of n.pitches) {
+        const y = top + ROW_BASE - p.step * STEP - 1;
+        g.fillStyle = '#c4b494';
+        g.fillRect(x, y, Math.max(0, to(n.beat + n.beats) - 6), 3);
+        g.fillStyle =
+          hold === 'short' ? '#e89030' : hold === 'over' ? '#d83838' : hold ? '#68b858' : '#88a8c8';
+        g.fillRect(x, y, to(Math.min(t.until ?? beat, beat)), 3);
+      }
+    }
   }
 
   private battle(
