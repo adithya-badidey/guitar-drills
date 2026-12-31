@@ -66,7 +66,7 @@ const SLIDE_STEP = 140;
 const PLUCK = 12;
 /** The same note again this soon (ms) is one pluck, heard twice. */
 const DOUBLE = 50;
-/** Quieter notes are likely to be stray triggers, unless they carry on from a note. */
+/** Quieter notes are likely to be stray triggers, unless they carry on from a note. The player can change it. */
 export const MIN_VELOCITY = 12;
 /** Smaller bends are vibrato, or a string slightly out of tune (semitones). */
 const BEND = 0.4;
@@ -92,6 +92,8 @@ export class StringTracker {
   bendRange = 2;
   /** whether any bend data has come, so the pickup's Bend Mode allows bends */
   bendsSeen = false;
+  /** the softest note that counts, out of 127 */
+  softest = MIN_VELOCITY;
   private nextId = 1;
   private readonly strings = new Map<number, StringState>();
   private readonly bends = new Map<number, number>();
@@ -138,7 +140,7 @@ export class StringTracker {
       Object.assign(s, { note, at: time, off: null });
       return this.move(channel, s, time);
     }
-    if (velocity < MIN_VELOCITY) {
+    if (velocity < this.softest) {
       this.strings.delete(channel);
       return this.ghost(channel, note, velocity, time, 'quiet');
     }

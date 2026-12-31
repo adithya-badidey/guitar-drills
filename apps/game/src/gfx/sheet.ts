@@ -109,18 +109,38 @@ function ledgers(g: CanvasRenderingContext2D, x: number, base: number, step: num
 const stemUp = (steps: readonly number[]) => steps.reduce((a, b) => a + b, 0) / steps.length < 4;
 
 /** A lone note, for lessons and lists. */
-export function drawNote(
+export const drawNote = (
   g: CanvasRenderingContext2D,
   x: number,
   base: number,
   p: Pitch,
   color = INK,
+): void => drawChord(g, x, base, [p], 'q', false, color);
+
+/** Notes struck together, with a stem and a flag if their length has one. */
+export function drawChord(
+  g: CanvasRenderingContext2D,
+  x: number,
+  base: number,
+  pitches: readonly Pitch[],
+  value: Mark['value'],
+  dotted: boolean,
+  color = INK,
 ): void {
-  drawHeads(g, x, base, [p], [p.alter > 0 ? '#' : p.alter < 0 ? 'b' : null], 'q', color);
-  const y = base - p.step * STEP;
+  const signs = pitches.map((p) => (p.alter > 0 ? '#' : p.alter < 0 ? 'b' : null));
+  drawHeads(g, x, base, pitches, signs, value, color);
+  const steps = pitches.map((p) => p.step);
   g.fillStyle = color;
-  if (stemUp([p.step])) g.fillRect(x + 3, y - 17, 1, 17);
-  else g.fillRect(x - 3, y, 1, 17);
+  if (dotted) for (const st of steps) g.fillRect(x + 6, base - st * STEP - (st % 2 ? 1 : 4), 2, 2);
+  if (value === 'w') return;
+  const high = base - Math.max(...steps) * STEP;
+  const low = base - Math.min(...steps) * STEP;
+  const up = stemUp(steps);
+  if (up) g.fillRect(x + 3, high - 17, 1, low - high + 17);
+  else g.fillRect(x - 3, high, 1, low - high + 17);
+  if (value === 'e')
+    for (let i = 0; i < 7; i++)
+      g.fillRect((up ? x + 4 : x - 2) + (i >> 1), up ? high - 17 + i : low + 16 - i, 1, 2);
 }
 function drawHeads(
   g: CanvasRenderingContext2D,

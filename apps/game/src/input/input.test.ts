@@ -27,6 +27,16 @@ describe('single notes', () => {
     expect(placeOf(0, 40)).toBeNull();
   });
 
+  it('takes the softest note that counts from the player', () => {
+    const heard = (softest: number) => {
+      const out: string[] = [];
+      const tracker = new StringTracker((g) => out.push(g.type));
+      tracker.softest = softest;
+      tracker.message([0x90, 64, 30], 0);
+      return out;
+    };
+    expect([heard(30), heard(31), heard(0)]).toEqual([['pick'], ['ghost'], ['pick']]);
+  });
   it('reports stray quiet notes, and a pluck heard twice, as ghosts', () => {
     const quiet = track([[0, 0x90, 64, MIN_VELOCITY - 1]]);
     expect(quiet.picks).toEqual([]);

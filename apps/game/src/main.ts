@@ -2,16 +2,31 @@ import { Band, keysNote, playPart } from './audio/band';
 import { KNOBS, presetOf, PRESETS, randomPatch, readPatch, WAVES, type Patch } from './audio/patch';
 import { INSTRUMENTS, Synth, type Instrument, type LeadVoice } from './audio/synth';
 import { drawText } from './gfx/font';
-import { drawNote, drawStaff, INK, PAPER } from './gfx/sheet';
+import { drawChord, drawNote, drawStaff, INK, PAPER } from './gfx/sheet';
 import { drawHero } from './gfx/sprites';
 import { BOSS_LIST, Stage, type StageText } from './gfx/stage';
 import { drawPostcard, drawWorld, FLOOR, H, W, WORLD_H } from './gfx/world';
 import { Guitar, keyNote } from './input/input';
-import { CONNECTED, type Gesture, type Move, type Pick } from './input/strings';
+import {
+  CONNECTED,
+  MIN_VELOCITY,
+  type Gesture,
+  type Ghost,
+  type Move,
+  type Pick,
+} from './input/strings';
 import { arrange, chordAt, type Part } from './score/counterpoint';
 import { freshPage } from './score/fresh';
 import { LEVELS, songPage, type Level } from './score/levels';
-import { homeOf, parsePitch, placeText, type Note, type Pitch, type Score } from './score/notation';
+import {
+  homeOf,
+  parsePitch,
+  placeText,
+  type Mark,
+  type Note,
+  type Pitch,
+  type Score,
+} from './score/notation';
 import {
   BOSSES,
   cleared,
@@ -48,11 +63,12 @@ addEventListener('resize', fit);
 fit();
 
 // --- Settings -------------------------------------------------------------
-const BEND_RANGES = [2, 3, 5, 7, 12, 24];
 const CHOICES = [...STAGES, 'listen'] as const;
 type Choice = (typeof CHOICES)[number];
 /** What the guitar's delay is taken to be until it's tested, in seconds. */
 const UNTESTED = 0.03;
+/** The highest the softest note can be set to. */
+const SOFTEST = 90;
 const evenMix = () =>
   Object.fromEntries(INSTRUMENTS.map((who) => [who, 7])) as Record<Instrument, number>;
 const settings = {
@@ -62,8 +78,8 @@ const settings = {
   delay: UNTESTED,
   /** how long the guitar's notes can be followed, in seconds, from the hold test; 0 is not at all */
   follows: null as number | null,
-  /** the pickup's Bend Range setting, in semitones */
-  bendRange: 2,
+  /** notes struck softer than this don't count, out of 127 */
+  softest: MIN_VELOCITY,
   patch: readPatch(undefined),
   /** how loud the game's effects are, 0 to 10 */
   effects: 7,
@@ -83,6 +99,7 @@ try {
   settings.patch = readPatch(settings.patch);
   if (!(settings.effects >= 0 && settings.effects <= 10)) settings.effects = 7;
   if (!(settings.band >= 0 && settings.band <= 10)) settings.band = 7;
+  if (!(settings.softest >= 0 && settings.softest <= SOFTEST)) settings.softest = MIN_VELOCITY;
   settings.mix = { ...evenMix(), ...settings.mix };
   for (const who of INSTRUMENTS)
     if (!(settings.mix[who] >= 0 && settings.mix[who] <= 10)) settings.mix[who] = 7;
@@ -105,7 +122,7 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
 // --- Sound and guitar -----------------------------------------------------
 let synth: Synth | null = null;
 const guitar = new Guitar(onGesture);
-guitar.tracker.bendRange = settings.bendRange;
+guitar.tracker.softest = settings.softest;
 /** Browsers allow sound only after a click or key press. */
 function wake(): Synth {
   if (!synth) {
@@ -181,11 +198,35 @@ interface Holding {
   notes: { id: number; at: number; length: number | null }[];
   result: number | null;
 }
+/** What you play, written down as you play it. */
+interface Check {
+  name: 'check';
+  notes: Written[];
+  /** the last slide, or a note that wasn't counted */
+  seen: string;
+  ghost: Ghost | null;
+  pick: Pick | null;
+  /** columns scrolled off the left, as drawn */
+  scroll: number;
+}
+/** Strings struck within this long are a chord, in milliseconds. */
+const TOGETHER = 45;
+interface Written {
+  readonly id: number;
+  midi: number;
+  string: number | null;
+  fret: number | null;
+  /** in performance time */
+  began: number;
+  ended: number | null;
+  /** notes struck together share one */
+  readonly column: number;
+}
 type Screen =
   | { name: 'map'; row: number }
   | { name: 'card'; level: Level; choice: Choice }
   | { name: 'notebook'; at: number }
-  | { name: 'check'; pick: Pick | null; now: Pick | Move | null; seen: string }
+  | Check
   | { name: 'synth'; row: number }
   | { name: 'sounds'; row: number; band: Band; score: Score }
   | { name: 'timing'; zero: number; sent: number; offs: number[]; result: number | null }
@@ -401,7 +442,8 @@ const MENU: readonly (readonly [label: string, what: string, go: () => void])[] 
   [
     'Check',
     'See what the guitar is sending',
-    () => void (screen = { name: 'check', pick: null, now: null, seen: '' }),
+    () =>
+      void (screen = { name: 'check', notes: [], seen: '', ghost: null, pick: null, scroll: 0 }),
   ],
   ['Timing', "Test the guitar's delay", timing],
   ['Holds', 'Test how long it can follow a note', holding],
@@ -491,6 +533,7 @@ function onGesture(e: Gesture): void {
   if (!synth || synth.ctx.state !== 'running') return;
   const now = synth.ctx.currentTime;
   if (e.type === 'end') {
+    if (screen.name === 'check') stopWriting(screen, (n) => n.id === e.id, e.time);
     // A slide lifts off one note just before the next, so wait a moment before fading.
     const l = live.get(e.id);
     l?.voice?.release((CONNECTED + 10) / 1000);
@@ -503,7 +546,10 @@ function onGesture(e: Gesture): void {
   }
   if (e.type === 'ghost') {
     if (screen.name === 'check')
-      screen.seen = `Ghost ${NAMES[e.midi % 12]}: ${e.why === 'quiet' ? `too quiet (${e.velocity})` : 'heard twice'}`;
+      Object.assign(screen, {
+        ghost: e,
+        seen: `Ghost ${NAMES[e.midi % 12]}: ${e.why === 'quiet' ? 'too soft' : 'heard twice'}`,
+      });
     return;
   }
   if (e.type === 'move') {
@@ -516,8 +562,17 @@ function onGesture(e: Gesture): void {
       l.wrong = null;
     }
     l.voice?.to(e.midi);
-    if (screen.name === 'check')
-      Object.assign(screen, { now: e, seen: techniqueText(e, screen.pick) });
+    if (screen.name === 'check') {
+      screen.seen = techniqueText(e, screen.pick) || screen.seen;
+      const n = screen.notes.findLast((x) => x.id === e.id);
+      const midi = Math.round(e.midi);
+      if (n && n.midi !== midi && Math.abs(e.midi - n.midi) >= 0.65) {
+        // Only passing through on the way somewhere: it was never a note of its own.
+        if (e.time - n.began < PASSING * 1000)
+          Object.assign(n, { midi, string: e.string, fret: e.fret, began: e.time, ended: null });
+        else write(screen, e.id, midi, e);
+      }
+    }
     if (Math.abs(e.midi - l.midi) >= 0.65) {
       letGo(l, e.time);
       Object.assign(l, {
@@ -564,8 +619,10 @@ function onGesture(e: Gesture): void {
     read: null,
     ended: null,
   });
-  if (screen.name === 'check') Object.assign(screen, { pick: e, now: e, seen: '' });
-  else if (screen.name === 'timing') {
+  if (screen.name === 'check') {
+    Object.assign(screen, { pick: e, seen: '', ghost: null });
+    write(screen, e.id, Math.round(e.midi), e);
+  } else if (screen.name === 'timing') {
     if (screen.result !== null || e.velocity < 25) return;
     // Measured with no correction, against the nearest click.
     const t = heardAt(e) + (e.from === 'guitar' ? settings.delay : 0) - screen.zero;
@@ -587,12 +644,28 @@ function onGesture(e: Gesture): void {
     }
   }
 }
-function techniqueText(e: Pick | Move, pick: Pick | null): string {
-  if (e.type !== 'move' || !pick) return '';
+function techniqueText(e: Move, pick: Pick | null): string {
+  if (!pick || e.technique === 'bend') return '';
   const by = e.midi - pick.midi;
-  if (e.technique === 'bend') return `Bend ${by < 0 ? '-' : '+'}${Math.abs(by).toFixed(1)}`;
   if (e.technique === 'slide') return `Slide ${by < 0 ? 'down' : 'up'} ${Math.abs(Math.round(by))}`;
   return by < 0 ? 'Pull-off or slide' : 'Hammer-on or slide';
+}
+const stopWriting = (s: Check, which: (n: Written) => boolean, time: number): void => {
+  for (const n of s.notes) if (n.ended === null && which(n)) n.ended = time;
+};
+/** Puts a note on the Check screen's sheet: beside the last, or on top if struck together. */
+function write(s: Check, id: number, midi: number, e: Pick | Move): void {
+  // A string plays one note at a time.
+  stopWriting(s, (n) => n.id === id || (e.string !== null && n.string === e.string), e.time);
+  const last = s.notes.at(-1);
+  const first = last && s.notes.find((n) => n.column === last.column)!;
+  const together =
+    first &&
+    e.time - first.began < TOGETHER &&
+    !s.notes.some((n) => n.column === first.column && n.midi === midi);
+  const column = last ? last.column + (together ? 0 : 1) : 0;
+  s.notes.push({ id, midi, string: e.string, fret: e.fret, began: e.time, ended: null, column });
+  if (s.notes.length > 100) s.notes.splice(0, 20);
 }
 /** A slide or bend that has stopped moving counts as a note of its own. */
 function settle(s: Play): void {
@@ -736,12 +809,12 @@ addEventListener('keydown', (e) => {
     if (across || down || r) return save();
   }
   if (screen.name === 'check' && across) {
-    settings.bendRange = guitar.tracker.bendRange = cycle(
-      BEND_RANGES,
-      guitar.tracker.bendRange,
-      across,
-    );
+    settings.softest = guitar.tracker.softest = clamp(settings.softest + across * 2, 0, SOFTEST);
     return save();
+  }
+  if (screen.name === 'check' && e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
+    screen.notes = [];
+    return;
   }
   if (enter) {
     if (screen.name !== 'play') back();
@@ -1172,73 +1245,124 @@ function panel(title: string): void {
   drawText(g, title, W / 2, 26, { scale: 2, align: 'center', color: '#f8d848', shadow: null });
 }
 const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-function drawCheck(s: Extract<Screen, { name: 'check' }>): void {
-  const last = s.now;
-  panel('Check');
-  drawText(g, guitarLine(), W / 2, 46, { align: 'center', shadow: null });
-  drawText(g, last ? NAMES[Math.round(last.midi) % 12]! : '?', W / 2, 56, {
-    scale: 4,
-    align: 'center',
-    color: '#f08050',
-    shadow: null,
-    lower: true,
-  });
-  const where = last?.string
-    ? `String ${last.string}  fret ${last.fret}`
-    : s.pick?.from === 'keys'
-      ? 'Computer keyboard'
-      : '';
-  drawText(g, where, W / 2, 87, { align: 'center', shadow: null });
-  drawText(g, s.seen, W / 2, 97, { align: 'center', color: '#f8d848', shadow: null });
-  // How long the last note has rung, as the pickup tells it: four seconds across.
-  const l = last ? [...live.values()].at(-1) : undefined;
-  const rings = l?.ended === null;
-  const secs = l ? Math.max(0, ((l.ended ?? performance.now()) - l.began) / 1000) : 0;
-  g.fillStyle = '#382c54';
-  g.fillRect(36, 118, 184, 8);
-  g.fillStyle = rings ? '#90f070' : '#58a058';
-  g.fillRect(36, 118, Math.round(Math.min(4, secs) * 46), 8);
-  for (let k = 1; k < 4; k++) {
-    g.fillStyle = '#181028';
-    g.fillRect(36 + k * 46, 118, 1, 8);
+const written = (midi: number): Pitch =>
+  parsePitch(NAMES[midi % 12]!.replace('♯', '#').replace('♭', 'b') + String(Math.floor(midi / 12)));
+/** What a length is called, taking a beat to be a second. */
+function lengthOf(secs: number): readonly [Mark['value'], dotted: boolean, name: string] {
+  if (secs < 0.75) return ['e', false, 'Eighth note'];
+  if (secs < 1.5) return ['q', false, 'Quarter note'];
+  if (secs < 2.5) return ['h', false, 'Half note'];
+  return secs < 3.5 ? ['h', true, 'Dotted half'] : ['w', false, 'Whole note'];
+}
+const COLUMN = 21;
+const COLUMNS = 9;
+function drawCheck(s: Check): void {
+  panel('');
+  drawText(g, 'Check', 20, 17, gold);
+  drawText(g, s.seen || guitarLine(), W - 20, 17, { ...dim, align: 'right' });
+  const now = performance.now();
+  const secs = (n: Written) => Math.max(0, ((n.ended ?? now) - n.began) / 1000);
+
+  // The sheet, tall enough for the whole neck.
+  const base = 90;
+  g.fillStyle = PAPER;
+  g.fillRect(16, 27, W - 32, 87);
+  drawStaff(g, 18, base, W - 36);
+  const last = s.notes.at(-1);
+  const goal = Math.max(0, (last?.column ?? 0) - COLUMNS + 1);
+  s.scroll += (goal - s.scroll) * 0.25;
+  g.save();
+  g.beginPath();
+  g.rect(36, 27, W - 52, 87);
+  g.clip();
+  const columns = new Map<number, Written[]>();
+  for (const n of s.notes) columns.set(n.column, [...(columns.get(n.column) ?? []), n]);
+  for (const [column, notes] of columns) {
+    const x = Math.round(52 + (column - s.scroll) * COLUMN);
+    if (x < 24) continue;
+    const [value, dotted] = lengthOf(Math.max(...notes.map(secs)));
+    const color = notes.some((n) => n.ended === null) ? '#288848' : INK;
+    drawChord(
+      g,
+      x,
+      base,
+      notes.map((n) => written(n.midi)),
+      value,
+      dotted,
+      color,
+    );
   }
+  g.restore();
+
+  // How long the last note has rung, against four seconds.
+  const rings = last?.ended === null;
+  const held = last ? secs(last) : 0;
   drawText(
     g,
-    l ? `${rings ? 'Ringing' : 'Held'} ${secs.toFixed(1)} seconds` : 'Hold a note to time it',
+    last ? `${lengthOf(held)[2]}: ${held.toFixed(1)} s` : 'Play! One second is one beat',
     W / 2,
-    108,
+    117,
     { align: 'center', shadow: null, color: rings ? '#90f070' : '#c8c0d8' },
   );
-  const sounding = new Set([...live.values()].filter((x) => x.ended === null).map((x) => x.string));
-  // A little neck: string 1 on top, as you see it in tab.
+  g.fillStyle = '#382c54';
+  g.fillRect(36, 126, 184, 3);
+  g.fillStyle = rings ? '#90f070' : '#58a058';
+  g.fillRect(36, 126, Math.round(Math.min(4, held) * 46), 3);
+  g.fillStyle = '#181028';
+  for (let k = 1; k < 4; k++) g.fillRect(36 + k * 46, 126, 1, 3);
+
+  // The neck, string 1 on top as in tab, with what's sounding named where it's played.
+  const nut = 35;
+  const top = 135;
+  const down = notesDown(s);
   for (let i = 0; i < 6; i++) {
-    g.fillStyle = sounding.has(i + 1) ? '#90f070' : '#685878';
-    g.fillRect(36, 130 + i * 8, 184, 1);
+    g.fillStyle = down.some((n) => n.ended === null && n.string === i + 1) ? '#90f070' : '#685878';
+    g.fillRect(nut, top + i * 9, 198, 1);
   }
   for (let f = 0; f <= 22; f++) {
     g.fillStyle = f === 0 ? '#f8f8f0' : '#483c58';
-    g.fillRect(36 + f * 8, 130, 1, 41);
-    if ([3, 5, 7, 9, 12, 15, 17, 19, 21].includes(f)) {
-      g.fillStyle = '#c8c0d8';
-      g.fillRect(36 + f * 8 - 5, 175, 2, 2);
-    }
+    g.fillRect(nut + f * 9, top, 1, 46);
+    if ([3, 5, 7, 9, 12, 15, 17, 19, 21].includes(f))
+      drawText(g, String(f), nut + f * 9 - 4, top + 48, { ...dim, align: 'center' });
   }
-  if (last?.string && last.fret !== null) {
-    g.fillStyle = '#f08050';
-    g.fillRect(36 + last.fret * 8 - (last.fret ? 7 : 3), 127 + (last.string - 1) * 8, 6, 6);
+  for (const n of down) {
+    const { string, fret } = n.string === null || n.fret === null ? homeOf(n.midi) : n;
+    if (string === null || fret === null || fret < 0 || fret > 22) continue;
+    const name = NAMES[n.midi % 12]!;
+    const x = fret ? nut + fret * 9 - 4 : nut - 8;
+    const y = top + (string - 1) * 9;
+    const w = [...name].length * 6 + 3;
+    g.fillStyle = n.ended === null ? '#90f070' : '#f08050';
+    g.fillRect(x - (w >> 1), y - 5, w, 10);
+    drawText(g, name, x + 0.5, y - 4, { align: 'center', color: '#181028', shadow: null });
   }
-  drawText(
-    g,
-    guitar.tracker.bendsSeen
-      ? `String bends: on, range < ${guitar.tracker.bendRange} >`
-      : 'String bends: none seen (optional)',
-    W / 2,
-    181,
-    { align: 'center', shadow: null },
-  );
-  if (!guitar.tracker.bendsSeen)
-    drawText(g, 'On/off: both pickup buttons at once', W / 2, 190, { ...dim, align: 'center' });
-  drawText(g, 'Enter to go back', W / 2, 200, { ...dim, align: 'center' });
+  // One that didn't count, in grey, for a moment.
+  const { ghost } = s;
+  if (ghost && now - ghost.time < 1500 && ghost.string !== null && ghost.fret! <= 22) {
+    const x = ghost.fret ? nut + ghost.fret * 9 - 4 : nut - 8;
+    const y = top + (ghost.string - 1) * 9;
+    const name = NAMES[ghost.midi % 12]!;
+    const w = [...name].length * 6 + 3;
+    g.fillStyle = '#483c60';
+    g.fillRect(x - (w >> 1), y - 5, w, 10);
+    drawText(g, name, x + 0.5, y - 4, { align: 'center', color: '#a8a0c8', shadow: null });
+  }
+  // How soft a note may be, beside how hard the last was struck.
+  drawText(g, `< Ignore under ${settings.softest} >`, 20, 192, plain);
+  const struck = ghost ?? s.pick;
+  if (struck)
+    drawText(g, `Last ${struck.velocity}`, W - 20, 192, {
+      align: 'right',
+      shadow: null,
+      color: ghost ? '#f08050' : '#90f070',
+    });
+  drawText(g, 'R: clear   Enter: back', W / 2, 201, { ...dim, align: 'center' });
+}
+/** What to show on the neck: every note ringing, or the last struck. */
+function notesDown(s: Check): readonly Written[] {
+  const ringing = s.notes.filter((n) => n.ended === null);
+  const last = s.notes.at(-1)?.column;
+  return ringing.length ? ringing : s.notes.filter((n) => n.column === last);
 }
 const median = (list: readonly number[]) =>
   [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
