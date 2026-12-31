@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildChart } from './chart';
-import { MIN_VELOCITY, Run } from './run';
+import { MIN_VELOCITY } from '../input/strings';
+import { Run } from './run';
 
 // At 60 bpm a beat is a second, so offsets read as seconds.
 const run = () => new Run(buildChart('C', 60, 2));
@@ -82,6 +83,52 @@ describe('landings', () => {
     expect(r.advance(0.2)).toEqual([]);
     expect(r.advance(0.3)).toHaveLength(1);
     expect(r.advance(3)).toEqual([]);
+  });
+});
+
+describe('slides and bends', () => {
+  it('judges where a slide arrives, not the frets it passes', () => {
+    const r = run();
+    r.play({ ...at(-0.13, D), id: 1 });
+    r.glide(1, 63, -0.07);
+    r.glide(1, E, 0.0);
+    r.glide(1, F, 0.07);
+    expect(r.advance(0.5)[0]).toMatchObject({ route: 'high', grade: 'good' });
+  });
+
+  it('counts a slide that starts on the beat, and waits for it to arrive', () => {
+    const r = run();
+    r.play({ ...at(0.01, D), id: 1 });
+    r.glide(1, 63, 0.12);
+    r.glide(1, E, 0.22);
+    expect(r.advance(0.3)).toEqual([]);
+    r.glide(1, F, 0.31);
+    expect(r.advance(0.5)[0]).toMatchObject({ route: 'high', grade: 'perfect' });
+  });
+
+  it('keeps a landing you held before sliding away', () => {
+    const r = run();
+    r.play({ ...at(0, F), id: 1 });
+    r.glide(1, 66, 0.2);
+    r.glide(1, 67, 0.24);
+    expect(r.advance(0.6)[0]).toMatchObject({ route: 'high', grade: 'perfect' });
+  });
+
+  it('follows a bend up to the 3rd, but ignores vibrato', () => {
+    const r = run();
+    r.play({ ...at(0, 63), id: 1 });
+    for (const [beat, midi] of [
+      [0.03, 63.5],
+      [0.06, 64.1],
+      [0.09, 64.9],
+      [0.12, 65],
+    ] as const)
+      r.glide(1, midi, beat);
+    expect(r.advance(0.5)[0]!.route).toBe('high');
+    r.play({ ...at(4, B), id: 2 });
+    r.glide(2, B + 0.5, 4.05);
+    r.glide(2, B - 0.4, 4.1);
+    expect(r.advance(4.5)[0]!.route).toBe('high');
   });
 });
 

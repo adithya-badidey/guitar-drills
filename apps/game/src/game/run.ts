@@ -2,6 +2,7 @@
  * One run of a level: takes the notes you play and decides every landing.
  * It knows nothing about sound or drawing, so tests are exact.
  */
+import { MIN_VELOCITY } from '../input/strings';
 import { segmentAt, type Chart, type Segment } from './chart';
 
 /** High road: a 3rd or 7th. Middle: the root or 5th. Low: anything else, or nothing in time. */
@@ -13,6 +14,18 @@ export interface Played {
   readonly velocity: number;
   /** when it was heard, in beats */
   readonly beat: number;
+  /** says which note a later glide belongs to */
+  readonly id?: number;
+}
+
+/** A pitch you came to: by plucking it, or by sliding or bending to it. */
+interface Stop {
+  readonly id: number | undefined;
+  midi: number;
+  /** when you arrived, in beats */
+  beat: number;
+  /** when the pluck or glide that led here began */
+  start: number;
 }
 
 export interface Landing {
@@ -29,8 +42,10 @@ export const EARLY = 0.15;
 export const LATE = 0.26;
 /** Notes this close together count as played together, such as a double stop. */
 const TOGETHER = 0.045;
-/** Quieter notes are likely to be stray triggers from the pickup. */
-export const MIN_VELOCITY = 12;
+/** A pitch left sooner than this, in seconds, was only passed on the way to another. */
+export const PASSING = 0.13;
+/** How much longer to wait, in seconds, for a glide that is still moving. */
+const GLIDE_WAIT = 0.25;
 
 const RANK: Record<Route, number> = { high: 2, mid: 1, low: 0 };
 
@@ -48,7 +63,7 @@ export class Run {
   coins = 0;
   /** settled landings, one per segment */
   readonly landings: Landing[] = [];
-  private readonly notes: Played[] = [];
+  private readonly stops: Stop[] = [];
   private lastCoinSlot = -Infinity;
 
   constructor(readonly chart: Chart) {}
@@ -68,12 +83,27 @@ export class Run {
   /** Takes a note. Returns what it was, and whether it earned a coin; null for a stray one. */
   play(note: Played): { tone: Tone; coin: boolean; landing: Segment | null } | null {
     if (note.velocity < MIN_VELOCITY) return null;
-    this.notes.push(note);
-    const landing = this.target(note.beat) ?? null;
-    const tone = toneOn(landing ?? segmentAt(this.chart, note.beat), this.chart.scale, note.midi);
+    this.stops.push({ id: note.id, midi: note.midi, beat: note.beat, start: note.beat });
+    return this.count(note.midi, note.beat);
+  }
+
+  /** The note slid or bent to another pitch. A pitch only passed through is forgotten. */
+  glide(id: number, midi: number, beat: number): void {
+    const last = this.stops.findLast((s) => s.id === id);
+    // Partway through a bend, stay on a pitch until well towards the next.
+    if (!last || Math.abs(midi - last.midi) < 0.65) return;
+    const to = Math.round(midi);
+    if ((beat - last.beat) * this.spb < PASSING) Object.assign(last, { midi: to, beat });
+    else this.stops.push({ id, midi: to, beat, start: beat });
+  }
+
+  /** Scores a pitch you have settled on: what it was, and whether it earned a coin. */
+  count(midi: number, beat: number): { tone: Tone; coin: boolean; landing: Segment | null } {
+    const landing = this.target(beat) ?? null;
+    const tone = toneOn(landing ?? segmentAt(this.chart, beat), this.chart.scale, midi);
     // One coin per half beat at most, so playing more notes isn't better than choosing them.
-    const slot = Math.floor(note.beat * 2);
-    const inLevel = note.beat >= -EARLY / this.spb && note.beat < this.chart.beats;
+    const slot = Math.floor(beat * 2);
+    const inLevel = beat >= -EARLY / this.spb && beat < this.chart.beats;
     const coin = inLevel && tone !== 'outside' && slot !== this.lastCoinSlot;
     if (coin) {
       this.lastCoinSlot = slot;
@@ -85,8 +115,13 @@ export class Run {
 
   /** How a landing stands with the notes so far. */
   judge(segment: Segment): { route: Route; off: number | null } {
-    const inWindow = this.notes
-      .map((n) => ({ midi: n.midi, off: (n.beat - segment.beat) * this.spb }))
+    const near = (beat: number) => (beat - segment.beat) * this.spb;
+    const inWindow = this.stops
+      .map((n) => {
+        // Sliding into the beat and sliding from it are both in time: take the closer end.
+        const [from, to] = [near(n.start), near(n.beat)];
+        return { midi: n.midi, off: Math.abs(from) < Math.abs(to) ? from : to };
+      })
       .filter((n) => n.off >= -EARLY && n.off <= LATE);
     if (!inWindow.length) return { route: 'low', off: null };
     // The note nearest the beat is the landing; notes struck with it count as one.
@@ -106,7 +141,12 @@ export class Run {
     const settled: Landing[] = [];
     for (;;) {
       const segment = this.chart.segments[this.landings.length];
-      if (!segment || (beat - segment.beat) * this.spb <= LATE) break;
+      if (!segment) break;
+      const since = (beat - segment.beat) * this.spb;
+      if (since <= LATE) break;
+      const last = this.stops.at(-1);
+      const gliding = last && last.beat !== last.start && (beat - last.beat) * this.spb < PASSING;
+      if (gliding && since <= LATE + GLIDE_WAIT) break;
       const { route, off } = this.judge(segment);
       const far = off === null ? Infinity : Math.abs(off);
       const grade =

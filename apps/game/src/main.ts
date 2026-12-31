@@ -1,12 +1,13 @@
 import { Band, COUNT_IN } from './audio/band';
 import { Synth } from './audio/synth';
-import { buildChart, type Chart } from './game/chart';
+import { buildChart, segmentAt, type Chart } from './game/chart';
 import { LevelView } from './game/level';
-import { Run } from './game/run';
+import { PASSING, Run, toneOn, type Tone } from './game/run';
 import { drawText } from './gfx/font';
 import { drawHero } from './gfx/sprites';
 import { drawIsland, drawScenery, drawValley, H, W } from './gfx/scenery';
-import { Guitar, keyNote, type NoteIn } from './input/input';
+import { Guitar, keyNote } from './input/input';
+import type { Gesture, Pick } from './input/strings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#screen')!;
 const g = canvas.getContext('2d')!;
@@ -22,6 +23,7 @@ fit();
 
 // --- Settings -------------------------------------------------------------
 const KEYS = ['C', 'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'B', 'E', 'A', 'D', 'G'];
+const BEND_RANGES = [2, 3, 5, 7, 12, 24];
 const TEMPOS = [60, 72, 84, 96, 112, 130];
 const settings = {
   key: 'C',
@@ -30,6 +32,8 @@ const settings = {
   guitarSound: false,
   /** how late the guitar's notes arrive, in seconds, from the timing check */
   delay: 0.03,
+  /** the pickup's Bend Range setting, in semitones */
+  bendRange: 2,
   best: {} as Record<string, number>,
 };
 try {
@@ -56,7 +60,8 @@ const bestKey = () => `${settings.key}-${settings.tempo}`;
 
 // --- Sound and guitar -----------------------------------------------------
 let synth: Synth | null = null;
-const guitar = new Guitar(onNote);
+const guitar = new Guitar(onGesture);
+guitar.tracker.bendRange = settings.bendRange;
 /** Browsers allow sound only after a click or key press. */
 function wake(): Synth {
   synth ??= new Synth();
@@ -66,7 +71,7 @@ function wake(): Synth {
   return synth;
 }
 /** The audio time at which a note was struck, as you heard the band at that moment. */
-function heardAt(n: NoteIn): number {
+function heardAt(n: { time: number; from: 'guitar' | 'keys' }): number {
   const s = synth!;
   const ago = Math.max(0, (performance.now() - n.time) / 1000);
   return s.ctx.currentTime - ago - s.latency - (n.from === 'guitar' ? settings.delay : 0);
@@ -76,7 +81,7 @@ function heardAt(n: NoteIn): number {
 type Summary = ReturnType<Run['summary']>;
 type Screen =
   | { name: 'title'; row: number }
-  | { name: 'check'; last: NoteIn | null }
+  | { name: 'check'; pick: Pick | null; now: Gesture | null; seen: string }
   | { name: 'timing'; zero: number; sent: number; offs: number[]; result: number | null }
   | {
       name: 'play';
@@ -155,7 +160,10 @@ const rows: { label: () => string; go: () => void; turn?: (by: number) => void }
     go: () => rows[3]!.turn!(1),
     turn: () => void (settings.guitarSound = !settings.guitarSound),
   },
-  { label: () => 'Check my guitar', go: () => void (screen = { name: 'check', last: null }) },
+  {
+    label: () => 'Check my guitar',
+    go: () => void (screen = { name: 'check', pick: null, now: null, seen: '' }),
+  },
   { label: () => 'Set my timing', go: timing },
   { label: () => 'Watch a demo', go: () => play(true) },
 ];
@@ -163,33 +171,88 @@ const ROW_Y = 104;
 const ROW_H = 12;
 
 // --- Input ----------------------------------------------------------------
-function onNote(n: NoteIn): void {
+/** The note each string is on, while it may still slide or bend. */
+interface Live {
+  midi: number;
+  /** when it reached this pitch, by the audio clock */
+  at: number;
+  settled: boolean;
+  bendVoice: ((to: number) => void) | null;
+}
+const live = new Map<number, Live>();
+
+function onGesture(e: Gesture): void {
   if (!synth || synth.ctx.state !== 'running') return;
   const now = synth.ctx.currentTime;
-  if (n.from === 'keys' || settings.guitarSound) synth.lead(now, n.midi, n.velocity);
-  if (screen.name === 'check') screen.last = n;
+  if (e.type === 'move') {
+    const l = live.get(e.id);
+    if (!l) return;
+    l.bendVoice?.(e.midi);
+    if (screen.name === 'check')
+      Object.assign(screen, { now: e, seen: techniqueText(e, screen.pick) });
+    if (Math.abs(e.midi - l.midi) >= 0.65)
+      Object.assign(l, { midi: Math.round(e.midi), at: now, settled: false });
+    if (screen.name === 'play' && !screen.demo) {
+      const beat = (heardAt({ time: e.time, from: 'guitar' }) - screen.band.zero) / screen.band.spb;
+      screen.run.glide(e.id, e.midi, beat);
+      const tone = toneOn(segmentAt(screen.chart, beat), screen.chart.scale, Math.round(e.midi));
+      screen.view.glide(e.id, beat, e.midi, tone, e.technique);
+    }
+    return;
+  }
+  const voice =
+    e.from === 'keys' || settings.guitarSound ? synth.lead(now, e.midi, e.velocity) : null;
+  // Only the last few notes can still be ringing.
+  for (const [id, l] of live) if (now - l.at > 10) live.delete(id);
+  live.set(e.id, { midi: Math.round(e.midi), at: now, settled: true, bendVoice: voice });
+  if (screen.name === 'check') Object.assign(screen, { pick: e, now: e, seen: '' });
   else if (screen.name === 'timing') {
-    if (screen.result !== null || n.velocity < 25) return;
+    if (screen.result !== null || e.velocity < 25) return;
     // Measured with no correction, against the nearest click.
-    const t = heardAt(n) + (n.from === 'guitar' ? settings.delay : 0) - screen.zero;
+    const t = heardAt(e) + (e.from === 'guitar' ? settings.delay : 0) - screen.zero;
     const click = Math.round(t / GRID);
     if (click >= 4 && click < TAPS) screen.offs.push(t - click * GRID);
-  } else if (screen.name === 'play' && !screen.demo) take(screen, n.midi, n.velocity, heardAt(n));
+  } else if (screen.name === 'play' && !screen.demo)
+    take(screen, e.id, e.midi, e.velocity, heardAt(e));
+}
+function techniqueText(e: Gesture, pick: Pick | null): string {
+  if (e.type !== 'move' || !pick) return '';
+  const by = e.midi - pick.midi;
+  if (e.technique === 'bend') return `Bend ${by < 0 ? '-' : '+'}${Math.abs(by).toFixed(1)}`;
+  if (e.technique === 'slide') return `Slide ${by < 0 ? 'down' : 'up'} ${Math.abs(Math.round(by))}`;
+  return by < 0 ? 'Pull-off or slide' : 'Hammer-on or slide';
+}
+/** A slide or bend that has stopped moving counts as a note of its own. */
+function settle(s: Extract<Screen, { name: 'play' }>): void {
+  const now = synth!.ctx.currentTime;
+  for (const l of live.values()) {
+    if (l.settled || now - l.at < PASSING) continue;
+    l.settled = true;
+    const beat = (l.at - synth!.latency - settings.delay - s.band.zero) / s.band.spb;
+    if (beat >= -0.4) cheer(s, l.midi, s.run.count(l.midi, beat));
+  }
 }
 function take(
   s: Extract<Screen, { name: 'play' }>,
+  id: number,
   midi: number,
   velocity: number,
   heard: number,
 ): void {
   const beat = (heard - s.band.zero) / s.band.spb;
-  const before = s.run.landings.length;
-  const result = s.run.play({ midi, velocity, beat });
+  const result = s.run.play({ id, midi: Math.round(midi), velocity, beat });
   if (!result || beat < -0.4) return;
-  s.view.note(beat, midi, result.tone, result.coin);
+  s.view.note(id, beat, midi, result.tone, result.coin);
+  cheer(s, midi, result);
+}
+function cheer(
+  s: Extract<Screen, { name: 'play' }>,
+  midi: number,
+  result: { tone: Tone; coin: boolean; landing: { index: number } | null },
+): void {
   const now = synth!.ctx.currentTime;
-  const waiting = result.landing && result.landing.index >= before;
-  if (waiting && result.tone === 'guide') synth!.high(now, midi, s.run.combo);
+  const waiting = result.landing && result.landing.index >= s.run.landings.length;
+  if (waiting && result.tone === 'guide') synth!.high(now, Math.round(midi), s.run.combo);
   else if (waiting && result.tone === 'chord') synth!.mid(now);
   else if (result.coin) synth!.coin(now);
 }
@@ -216,6 +279,12 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (screen.name === 'check' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    const range = cycle(BEND_RANGES, guitar.tracker.bendRange, e.key === 'ArrowRight' ? 1 : -1);
+    settings.bendRange = guitar.tracker.bendRange = range;
+    save();
+    return;
+  }
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
     if (e.repeat) return;
@@ -225,7 +294,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   const n = keyNote(e);
-  if (n && !first) onNote(n);
+  if (n && !first) onGesture(n);
 });
 canvas.addEventListener('pointerdown', (e) => {
   const s = wake();
@@ -307,42 +376,51 @@ function panel(title: string): void {
   drawText(g, title, W / 2, 26, { scale: 2, align: 'center', color: '#f8d848', shadow: null });
 }
 const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-function drawCheck(last: NoteIn | null): void {
+function drawCheck(s: Extract<Screen, { name: 'check' }>): void {
+  const last = s.now;
   panel('Check');
-  drawText(g, guitarLine(), W / 2, 50, { align: 'center', shadow: null });
-  drawText(g, last ? NAMES[last.midi % 12]! : '?', W / 2, 68, {
+  drawText(g, guitarLine(), W / 2, 46, { align: 'center', shadow: null });
+  drawText(g, last ? NAMES[Math.round(last.midi) % 12]! : '?', W / 2, 60, {
     scale: 5,
     align: 'center',
     color: '#f08050',
     shadow: null,
     chord: true,
   });
-  if (last)
-    drawText(
-      g,
-      last.string ? `String ${last.string}  fret ${last.fret}` : 'Computer keyboard',
-      W / 2,
-      112,
-      { align: 'center', shadow: null },
-    );
+  const where = last?.string
+    ? `String ${last.string}  fret ${last.fret}`
+    : s.pick?.from === 'keys'
+      ? 'Computer keyboard'
+      : '';
+  drawText(g, where, W / 2, 101, { align: 'center', shadow: null });
+  drawText(g, s.seen, W / 2, 114, { align: 'center', color: '#f8d848', shadow: null });
   // A little neck: string 1 on top, as you see it in tab.
-  for (let s = 0; s < 6; s++) {
-    g.fillStyle = last?.string === s + 1 ? '#f8d848' : '#685878';
-    g.fillRect(36, 134 + s * 8, 184, 1);
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle = last?.string === i + 1 ? '#f8d848' : '#685878';
+    g.fillRect(36, 130 + i * 8, 184, 1);
   }
   for (let f = 0; f <= 22; f++) {
     g.fillStyle = f === 0 ? '#f8f8f0' : '#483c58';
-    g.fillRect(36 + f * 8, 134, 1, 41);
+    g.fillRect(36 + f * 8, 130, 1, 41);
     if ([3, 5, 7, 9, 12, 15, 17, 19, 21].includes(f)) {
       g.fillStyle = '#c8c0d8';
-      g.fillRect(36 + f * 8 - 5, 180, 2, 2);
+      g.fillRect(36 + f * 8 - 5, 175, 2, 2);
     }
   }
   if (last?.string && last.fret !== null) {
     g.fillStyle = '#f08050';
-    g.fillRect(36 + last.fret * 8 - (last.fret ? 7 : 3), 131 + (last.string - 1) * 8, 6, 6);
+    g.fillRect(36 + last.fret * 8 - (last.fret ? 7 : 3), 127 + (last.string - 1) * 8, 6, 6);
   }
-  drawText(g, 'Enter to go back', W / 2, 192, { align: 'center', color: '#9890b8', shadow: null });
+  drawText(
+    g,
+    guitar.tracker.bendsSeen
+      ? `Bend range < ${guitar.tracker.bendRange} >`
+      : 'Bends off: press both buttons',
+    W / 2,
+    186,
+    { align: 'center', shadow: null },
+  );
+  drawText(g, 'Enter to go back', W / 2, 197, { align: 'center', color: '#9890b8', shadow: null });
 }
 const median = (list: readonly number[]) =>
   [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
@@ -448,7 +526,7 @@ function demoNotes(s: Extract<Screen, { name: 'play' }>, beat: number): void {
     const midi = 60 + (pc % 12) + (step % 3 === 2 ? 12 : 0);
     if (seg.index % 11 !== 7 || step > 0) {
       synth!.lead(synth!.ctx.currentTime, midi, 70);
-      take(s, midi, 90, s.band.zero + s.demoAt * s.band.spb + 0.02);
+      take(s, -100000 - s.demoAt * 2, midi, 90, s.band.zero + s.demoAt * s.band.spb + 0.02);
     }
     s.demoAt += step === 0 ? 1 : [0.5, 0.5, 1, 1.5][(step + seg.index) % 4]!;
     const next = s.chart.segments[seg.index + 1];
@@ -469,7 +547,7 @@ function draw(): void {
       drawTitle(screen.row);
       break;
     case 'check':
-      drawCheck(screen.last);
+      drawCheck(screen);
       break;
     case 'timing':
       drawTiming(screen);
@@ -481,6 +559,7 @@ function draw(): void {
       const s = screen;
       const beat = (synth!.ctx.currentTime - synth!.latency - s.band.zero) / s.band.spb;
       if (s.demo) demoNotes(s, beat);
+      else settle(s);
       for (const l of s.run.advance(beat)) {
         s.view.landed(l);
         if (l.route === 'low') synth!.miss(synth!.ctx.currentTime);

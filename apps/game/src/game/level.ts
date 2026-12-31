@@ -3,6 +3,7 @@ import { drawText, textWidth } from '../gfx/font';
 import { drawHero, drawSlime } from '../gfx/sprites';
 import { drawIsland, drawScenery, drawValley, H, W } from '../gfx/scenery';
 import { segmentAt, type Chart, type Segment } from './chart';
+import type { Technique } from '../input/strings';
 import type { Landing, Route, Run, Tone } from './run';
 
 const PX = 44;
@@ -38,6 +39,11 @@ interface Star {
   y: number;
   tone: Tone;
   name: string;
+  id: number;
+  technique: Technique | null;
+  /** where a slide or bend has been, ending where it is now */
+  path: { beat: number; y: number }[];
+  start: { beat: number; y: number; tone: Tone; name: string };
 }
 
 export class LevelView {
@@ -55,10 +61,28 @@ export class LevelView {
   ) {}
 
   /** A note was played: hang it in the sky, so your solo draws a line. */
-  note(beat: number, midi: number, tone: Tone, coin: boolean): void {
-    const y = Math.max(44, Math.min(178, 178 - (midi - 40) * 2.6));
-    this.stars.push({ beat, y, tone, name: this.chart.names[midi % 12]! });
+  note(id: number, beat: number, midi: number, tone: Tone, coin: boolean): void {
+    const y = this.height(midi);
+    const name = this.nameOf(midi);
+    const start = { beat, y, tone, name };
+    this.stars.push({ ...start, id, technique: null, path: [{ beat, y }], start });
     this.burst(HERO_X, y, TONE_COLOR[tone], coin ? 6 : 2);
+  }
+
+  /** The note is sliding or bending: draw it on from where it was. */
+  glide(id: number, beat: number, midi: number, tone: Tone, technique: Technique): void {
+    const star = this.stars.findLast((s) => s.id === id);
+    if (!star) return;
+    const y = this.height(midi);
+    star.path.push({ beat, y });
+    Object.assign(star, { beat, y, tone, technique, name: this.nameOf(midi) });
+  }
+
+  private height(midi: number): number {
+    return Math.max(44, Math.min(178, 178 - (midi - 40) * 2.6));
+  }
+  private nameOf(midi: number): string {
+    return this.chart.names[((Math.round(midi) % 12) + 12) % 12]!;
   }
 
   landed(l: Landing): void {
@@ -138,8 +162,11 @@ export class LevelView {
     drawHero(g, pose, HERO_X, y + bob);
     // The newest note, large and always in the same place, so a glance is enough.
     const newest = this.stars.at(-1);
-    if (newest && beat - newest.beat < 0.6)
+    if (newest && beat - newest.beat < 0.6) {
       this.label(g, newest, HERO_X - 12 - (textWidth(newest.name, 2) + 4) / 2, y - 10, 2);
+      if (newest.technique === 'slide' || newest.technique === 'bend')
+        drawText(g, newest.technique, HERO_X - 14, Math.round(y) - 28, { align: 'right' });
+    }
     this.drawParticles(g);
     g.restore();
     this.drawHud(g, beat);
@@ -206,26 +233,64 @@ export class LevelView {
     this.stars = this.stars.filter((s) => sx(s.beat) > -60);
     let previous: Star | null = null;
     for (const s of this.stars) {
-      const x = sx(s.beat);
-      if (previous && s.beat - previous.beat < 1.6) {
+      const x = sx(s.start.beat);
+      if (previous && s.start.beat - previous.beat < 1.6) {
         const x0 = sx(previous.beat);
         const steps = Math.max(1, Math.ceil((x - x0) / 5));
         g.fillStyle = '#f8f8f0';
         for (let i = 1; i < steps; i++)
           g.fillRect(
             Math.round(x0 + ((x - x0) * i) / steps),
-            Math.round(previous.y + ((s.y - previous.y) * i) / steps),
+            Math.round(previous.y + ((s.start.y - previous.y) * i) / steps),
             1,
             1,
           );
       }
       previous = s;
     }
-    for (const s of this.stars) this.label(g, s, sx(s.beat), s.y, 1);
+    for (const s of this.stars) {
+      s.path.forEach((to, i) => {
+        const from = s.path[i - 1];
+        if (from) this.streak(g, sx(from.beat), from.y, sx(to.beat), to.y, TONE_COLOR[s.tone]);
+      });
+      if (s.technique) this.label(g, s.start, sx(s.start.beat), s.start.y, 1);
+      // Far enough from the start of the slide to read them both.
+      this.label(g, s, sx(s.beat) + (s.technique ? 8 : 0), s.y, 1);
+    }
+  }
+
+  private streak(
+    g: CanvasRenderingContext2D,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    color: string,
+  ): void {
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+    for (const [size, fill] of [
+      [4, '#20142c'],
+      [2, color],
+    ] as const) {
+      g.fillStyle = fill;
+      for (let i = 0; i <= steps; i++)
+        g.fillRect(
+          Math.round(x0 + ((x1 - x0) * i) / steps - size / 2),
+          Math.round(y0 + ((y1 - y0) * i) / steps - size / 2),
+          size,
+          size,
+        );
+    }
   }
 
   /** A note's name on a dark tile, centred on x and y. */
-  private label(g: CanvasRenderingContext2D, s: Star, x: number, y: number, scale: number): void {
+  private label(
+    g: CanvasRenderingContext2D,
+    s: { name: string; tone: Tone },
+    x: number,
+    y: number,
+    scale: number,
+  ): void {
     const w = textWidth(s.name, scale) + 4;
     const h = 7 * scale + 4;
     const left = Math.round(x - w / 2);

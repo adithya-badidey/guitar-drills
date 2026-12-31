@@ -52,7 +52,7 @@ export class Synth {
     return (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0);
   }
 
-  tone(v: Voice): void {
+  tone(v: Voice): OscillatorNode {
     const { ctx } = this;
     const at = Math.max(v.at, ctx.currentTime);
     const osc = ctx.createOscillator();
@@ -72,6 +72,7 @@ export class Synth {
     osc.start(at);
     osc.stop(at + v.length + 0.02);
     osc.onended = () => g.disconnect();
+    return osc;
   }
 
   noise(
@@ -135,18 +136,23 @@ export class Synth {
   blip(): void {
     this.tone({ at: this.ctx.currentTime, midi: 84, length: 0.05, gain: 0.05, wave: 'square' });
   }
-  lead(at: number, midi: number, velocity: number): void {
+  /** Your guitar's voice. Returns a way to move its pitch, for slides and bends. */
+  lead(at: number, midi: number, velocity: number): (to: number) => void {
     const gain = 0.05 + (velocity / 127) * 0.12;
-    this.tone({ at, midi, length: 0.55, gain, wave: 'sawtooth', cutoff: 2600, echo: 0.35 });
-    this.tone({
-      at,
-      midi: midi + 0.08,
-      length: 0.5,
-      gain: gain * 0.5,
-      wave: 'square',
-      cutoff: 1800,
-      echo: 0.2,
-    });
+    const voices = [
+      this.tone({ at, midi, length: 0.9, gain, wave: 'sawtooth', cutoff: 2600, echo: 0.35 }),
+      this.tone({
+        at,
+        midi,
+        length: 0.8,
+        gain: gain * 0.5,
+        wave: 'square',
+        cutoff: 1800,
+        echo: 0.2,
+      }),
+    ];
+    return (to) =>
+      voices.forEach((v) => v.frequency.setTargetAtTime(mtof(to), this.ctx.currentTime, 0.012));
   }
   stick(at: number, strong: boolean): void {
     this.tone({ at, midi: strong ? 91 : 84, length: 0.05, gain: 0.2, wave: 'square' });
