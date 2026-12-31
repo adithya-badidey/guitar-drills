@@ -52,6 +52,7 @@ export class LevelView {
   private particles: Particle[] = [];
   private popups: Popup[] = [];
   private stars: Star[] = [];
+  private ghosts: { beat: number; y: number; name: string }[] = [];
   private frame = 0;
   private shake = 0;
 
@@ -67,6 +68,11 @@ export class LevelView {
     const start = { beat, y, tone, name };
     this.stars.push({ ...start, id, technique: null, path: [{ beat, y }], start });
     this.burst(HERO_X, y, TONE_COLOR[tone], coin ? 6 : 2);
+  }
+
+  /** A note the pickup reported but the game doesn't count: shown, faintly. */
+  ghost(beat: number, midi: number): void {
+    this.ghosts.push({ beat, y: this.height(midi), name: this.nameOf(midi) });
   }
 
   /** The note is sliding or bending: draw it on from where it was. */
@@ -231,6 +237,24 @@ export class LevelView {
 
   private drawConstellation(g: CanvasRenderingContext2D, sx: (b: number) => number): void {
     this.stars = this.stars.filter((s) => sx(s.beat) > -60);
+    this.ghosts = this.ghosts.filter((s) => sx(s.beat) > -60);
+    for (const s of this.ghosts) {
+      const x = sx(s.beat);
+      const y = Math.round(s.y);
+      const w = textWidth(s.name) + 6;
+      const left = Math.round(x - w / 2);
+      // A dotted outline with nothing behind it.
+      g.fillStyle = '#e8e0f0';
+      for (let i = 0; i < w; i += 2) {
+        g.fillRect(left + i, y - 6, 1, 1);
+        g.fillRect(left + i, y + 6, 1, 1);
+      }
+      for (let i = 0; i <= 12; i += 2) {
+        g.fillRect(left, y - 6 + i, 1, 1);
+        g.fillRect(left + w - 1, y - 6 + i, 1, 1);
+      }
+      drawText(g, s.name, left + 3, y - 3, { color: '#e8e0f0', chord: true });
+    }
     let previous: Star | null = null;
     for (const s of this.stars) {
       const x = sx(s.start.beat);

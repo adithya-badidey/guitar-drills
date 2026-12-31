@@ -35,7 +35,17 @@ export interface End {
   readonly id: number;
   readonly time: number;
 }
-export type Gesture = Pick | Move | End;
+/** A note the game doesn't count, but shows: a stray trigger, or one pluck heard twice. */
+export interface Ghost {
+  readonly type: 'ghost';
+  readonly midi: number;
+  readonly velocity: number;
+  readonly time: number;
+  readonly string: number | null;
+  readonly fret: number | null;
+  readonly why: 'quiet' | 'double';
+}
+export type Gesture = Pick | Move | End | Ghost;
 
 /** Open strings, 1 to 6, in standard tuning. */
 const OPEN = [64, 59, 55, 50, 45, 40];
@@ -115,7 +125,7 @@ export class StringTracker {
     if (s && s.note === note && time - s.at < DOUBLE) {
       s.velocity = Math.max(s.velocity, velocity);
       s.off = null;
-      return;
+      return this.ghost(channel, note, velocity, time, 'double');
     }
     const step = s ? note - s.note : 0;
     if (s && connected && step !== 0 && Math.abs(step) <= 3 && velocity <= s.velocity + PLUCK) {
@@ -130,7 +140,7 @@ export class StringTracker {
     }
     if (velocity < MIN_VELOCITY) {
       this.strings.delete(channel);
-      return;
+      return this.ghost(channel, note, velocity, time, 'quiet');
     }
     const id = this.nextId++;
     const bend = this.bends.get(channel) ?? 0;
@@ -155,6 +165,25 @@ export class StringTracker {
       string: place?.string ?? null,
       fret: place?.fret ?? null,
       from: 'guitar',
+    });
+  }
+
+  private ghost(
+    channel: number,
+    midi: number,
+    velocity: number,
+    time: number,
+    why: Ghost['why'],
+  ): void {
+    const place = placeOf(channel, midi);
+    this.emit({
+      type: 'ghost',
+      midi,
+      velocity,
+      time,
+      string: place?.string ?? null,
+      fret: place?.fret ?? null,
+      why,
     });
   }
 

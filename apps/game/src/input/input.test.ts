@@ -10,6 +10,7 @@ function track(messages: readonly Raw[], range = 2) {
   return {
     tracker,
     picks: out.filter((g) => g.type === 'pick'),
+    ghosts: out.filter((g) => g.type === 'ghost'),
     moves: out.filter((g) => g.type === 'move'),
   };
 }
@@ -25,14 +26,17 @@ describe('single notes', () => {
     expect(placeOf(0, 40)).toBeNull();
   });
 
-  it('drops stray quiet notes, and joins one pluck that was heard twice', () => {
-    expect(track([[0, 0x90, 64, MIN_VELOCITY - 1]]).picks).toEqual([]);
+  it('reports stray quiet notes, and a pluck heard twice, as ghosts', () => {
+    const quiet = track([[0, 0x90, 64, MIN_VELOCITY - 1]]);
+    expect(quiet.picks).toEqual([]);
+    expect(quiet.ghosts).toMatchObject([{ midi: 64, string: 1, fret: 0, why: 'quiet' }]);
     const twice = track([
       [0, 0x92, 57, 21],
       [32, 0x82, 57, 0],
       [34, 0x92, 57, 88],
     ]);
     expect(twice.picks).toHaveLength(1);
+    expect(twice.ghosts).toMatchObject([{ midi: 57, why: 'double' }]);
   });
 
   it('keeps plucked notes apart: after a gap, louder, or on another string', () => {

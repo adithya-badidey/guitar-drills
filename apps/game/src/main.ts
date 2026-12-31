@@ -190,6 +190,15 @@ function onGesture(e: Gesture): void {
     live.get(e.id)?.voice?.release((CONNECTED + 10) / 1000);
     return;
   }
+  if (e.type === 'ghost') {
+    if (screen.name === 'check')
+      screen.seen = `Ghost ${NAMES[e.midi % 12]}: ${e.why === 'quiet' ? `too quiet (${e.velocity})` : 'heard twice'}`;
+    else if (screen.name === 'play' && !screen.demo) {
+      const at = heardAt({ time: e.time, from: 'guitar' });
+      screen.view.ghost((at - screen.band.zero) / screen.band.spb, e.midi);
+    }
+    return;
+  }
   if (e.type === 'move') {
     const l = live.get(e.id);
     if (!l) return;
@@ -251,9 +260,9 @@ function take(
 ): void {
   const beat = (heard - s.band.zero) / s.band.spb;
   const result = s.run.play({ id, midi: Math.round(midi), velocity, beat });
-  if (!result || beat < -0.4) return;
+  if (!result) return;
   s.view.note(id, beat, midi, result.tone, result.coin);
-  cheer(s, midi, result);
+  if (beat >= -0.4) cheer(s, midi, result);
 }
 function cheer(
   s: Extract<Screen, { name: 'play' }>,
