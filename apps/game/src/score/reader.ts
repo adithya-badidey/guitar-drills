@@ -46,14 +46,14 @@ export class Reader {
   streak = 0;
   hp = 100;
   longest = 0;
-  /** the note being waited for, when walking */
+  /** the note being waited for, when the page waits */
   cursor = 0;
 
-  /** `spb`: seconds to a quarter note. `walk`: no clock, the page waits for you. */
+  /** `spb`: seconds to a quarter note. `waits`: no clock, the page waits for you. */
   constructor(
     readonly page: Score,
     readonly spb: number,
-    readonly walk: boolean,
+    readonly waits: boolean,
   ) {
     this.tries = page.notes.map(() => ({
       state: 'open',
@@ -79,7 +79,7 @@ export class Reader {
   play(midi: number, beat: number): Heard | null {
     const { notes } = this.page;
     const wants = (n: Note) => n.pitches.some((p) => p.midi === midi);
-    if (this.walk) {
+    if (this.waits) {
       const n = notes[this.cursor];
       if (!n) return null;
       if (wants(n)) return this.right(n, midi, 0);
@@ -110,7 +110,7 @@ export class Reader {
     t.state = 'hit';
     t.off = off;
     t.perfect = Math.abs(off) <= PERFECT && t.wrongs === 0 && t.clean;
-    if (this.walk && !t.clean) this.streak = 0;
+    if (this.waits && !t.clean) this.streak = 0;
     else this.streak++;
     this.longest = Math.max(this.longest, this.streak);
     this.score += (t.perfect ? 150 : 100) * this.times;
@@ -122,8 +122,8 @@ export class Reader {
   private wrong(n: Note, midi: number, beat: number): Heard {
     const t = this.tries[n.index]!;
     t.wrongs++;
-    // Walking has no misses, so a wrong note is what hurts, once a note, but never fatally.
-    if (this.walk && t.wrongs === 1) this.hp = Math.max(HEAL, this.hp - HURT);
+    // A page that waits has no misses, so a wrong note is what hurts, once a note, but never fatally.
+    if (this.waits && t.wrongs === 1) this.hp = Math.max(HEAL, this.hp - HURT);
     t.clean = false;
     this.strays.push({ beat, midi });
     const aim = n.pitches.find((p) => !t.got.has(p.midi)) ?? n.pitches[0]!;
@@ -156,7 +156,7 @@ export class Reader {
 
   /** Lets go of notes whose time has passed. */
   advance(beat: number): Note[] {
-    if (this.walk || this.down) return [];
+    if (this.waits || this.down) return [];
     return this.page.notes.filter((n) => {
       const t = this.tries[n.index]!;
       if (t.state !== 'open' || beat < n.beat + this.reach(n) + GRACE / this.spb) return false;
@@ -178,7 +178,7 @@ export class Reader {
   }
   /** How much is read so far, 0 to 100. Walking counts only first tries. */
   get percent(): number {
-    const read = this.tries.filter((t) => t.state === 'hit' && (!this.walk || t.clean)).length;
+    const read = this.tries.filter((t) => t.state === 'hit' && (!this.waits || t.clean)).length;
     return Math.floor((100 * read) / this.tries.length);
   }
   /** Notes to look at again, most missed first. */

@@ -1,8 +1,10 @@
 /** Writes a new page of music at a level's difficulty: reading only counts on music you don't know. */
 import type { Level } from './levels';
-import { parsePitch, parseScore, type Score } from './notation';
+import { METERS, parseChords, parsePitch, parseScore, type Score } from './notation';
 
-const BARS = 8;
+/** Two halves, each ending at home. */
+const BARS = 16;
+const HALF = BARS / 2;
 
 /** `need` says how much practice a note wants, from 0 (solid) to 1. */
 export function freshPage(
@@ -20,8 +22,12 @@ export function freshPage(
     midis: text.split('+').map((p) => parsePitch(p).midi),
   }));
   const home = pool.find((p) => p.text === level.home)!;
-  const chords = parseScore(level).chords;
-  const bar = parseScore(level).meter.bar;
+  const names = level.chords.trim().split(/\s+/);
+  // Each half ends on the level's last chord.
+  const half = [...names.slice(0, HALF - 1), names.at(-1)!].join(' ');
+  const plan = `${half} ${half}`;
+  const { bar } = METERS[level.meter];
+  const chords = parseChords(plan);
   let last = pool.indexOf(home);
   let repeats = 0;
   let previous = '';
@@ -40,8 +46,11 @@ export function freshPage(
     return chosen.text;
   };
   const bars = Array.from({ length: BARS }, (_, n) => {
-    if (n === BARS - 1) return home.text + (bar === 4 ? 'w' : 'h.');
-    const { root, third, fifth } = chords[n % chords.length]![0]!;
+    if (n % HALF === HALF - 1) {
+      last = pool.indexOf(home);
+      return home.text + (bar === 4 ? 'w' : 'h.');
+    }
+    const { root, third, fifth } = chords[n]![0]!;
     // Never the same rhythm three bars running.
     const rhythm = pick(level.rhythms, (r) =>
       r === previous && r === hold ? 0 : r === previous ? 0.6 : 1,
@@ -59,8 +68,5 @@ export function freshPage(
       })
       .join(' ');
   });
-  // End on the level's last chord, whatever bar that was in.
-  const names = level.chords.trim().split(/\s+/);
-  const plan = [...names.slice(0, BARS - 1), names.at(-1)!].join(' ');
   return parseScore({ ...level, music: bars.join(' | '), chords: plan });
 }

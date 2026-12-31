@@ -1,4 +1,4 @@
-/** A 5x7 pixel font. Each glyph is five columns, low bit at the top. */
+/** A 5x7 pixel font, with one more row for tails. Each glyph is five columns, low bit on top. */
 const G: Record<string, string> = {
   ' ': '0000000000',
   '!': '00005F0000',
@@ -53,10 +53,30 @@ const G: Record<string, string> = {
   Z: '6151494543',
   a: '2054545478',
   b: '7F48444438',
+  c: '3844444420',
   d: '384444487F',
+  e: '3854545418',
+  f: '087E090102',
+  g: '18A4A4A47C',
+  h: '7F08040478',
   i: '00447D4000',
-  j: '2040443D00',
+  j: '4080847D00',
+  k: '7F10284400',
+  l: '00417F4000',
   m: '7C04180478',
+  n: '7C08040478',
+  o: '3844444438',
+  p: 'FC24242418',
+  q: '18242418FC',
+  r: '7C08040408',
+  s: '4854545420',
+  t: '043F444020',
+  u: '3C4040207C',
+  v: '1C2040201C',
+  w: '3C4030403C',
+  x: '4428102844',
+  y: '1CA0A0A07C',
+  z: '4464544C44',
   '♭': '007F484830',
   '♯': '147F147F14',
   '°': '0006090906',
@@ -79,8 +99,8 @@ export interface TextStyle {
   readonly align?: 'left' | 'center' | 'right';
   /** shadow colour, or null for none */
   readonly shadow?: string | null;
-  /** keep lower case, for chord names such as Cmaj7 */
-  readonly chord?: boolean;
+  /** keep lower case, for descriptions and note names; the rest is in capitals */
+  readonly lower?: boolean;
 }
 
 export const textWidth = (text: string, scale = 1): number => ([...text].length * 6 - 1) * scale;
@@ -92,8 +112,8 @@ export function drawText(
   y: number,
   style: TextStyle = {},
 ): void {
-  const { color = '#f8f0d8', scale = 1, align = 'left', shadow = '#181028', chord = false } = style;
-  const chars = [...(chord ? text : text.toUpperCase())];
+  const { color = '#f8f0d8', scale = 1, align = 'left', shadow = '#181028', lower = false } = style;
+  const chars = [...(lower ? text : text.toUpperCase())];
   const w = textWidth(text, scale);
   const left = Math.round(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x);
   const pass = (dx: number, dy: number, fill: string) => {
@@ -101,7 +121,7 @@ export function drawText(
     chars.forEach((c, i) => {
       const glyph = cols.get(c) ?? cols.get(c.toUpperCase()) ?? cols.get('?')!;
       glyph.forEach((bits, cx) => {
-        for (let cy = 0; cy < 7; cy++)
+        for (let cy = 0; cy < 8; cy++)
           if (bits & (1 << cy))
             g.fillRect(left + (i * 6 + cx) * scale + dx, y + cy * scale + dy, scale, scale);
       });

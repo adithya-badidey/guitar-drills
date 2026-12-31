@@ -18,7 +18,13 @@ const USUAL: readonly Stunt[] = [...QUICK, 'flip', 'slide', 'spin'];
 /** Long notes need something that lasts. */
 const LONG: readonly Stunt[] = ['stomp', 'barrage'];
 
-export function tellStory(page: Score, rows: number, rng: () => number = Math.random): Story {
+/** A boss stays for the whole song; practice moves from scene to scene. */
+export function tellStory(
+  page: Score,
+  rows: number,
+  boss: boolean,
+  rng: () => number = Math.random,
+): Story {
   const pick = <T>(list: readonly T[], not?: T): T => {
     const rest = list.filter((x) => x !== not);
     return rest[Math.floor(rng() * rest.length)]!;
@@ -26,11 +32,7 @@ export function tellStory(page: Score, rows: number, rng: () => number = Math.ra
   const scenes: Scene[] = [];
   for (let r = 0; r < rows; r++)
     scenes.push(
-      r === rows - 1
-        ? 'boss'
-        : r === 0
-          ? 'foot'
-          : pick<Scene>(['foot', 'cart', 'chase'], scenes[r - 1]),
+      boss ? 'boss' : r === 0 ? 'foot' : pick<Scene>(['foot', 'cart', 'chase'], scenes[r - 1]),
     );
   let last: Stunt | undefined;
   const stunts = page.notes.map(({ beats }) => {

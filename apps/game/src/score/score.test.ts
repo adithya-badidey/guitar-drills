@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { freshPage } from './fresh';
-import { LEVELS } from './levels';
+import { LEVELS, songPage } from './levels';
 import { homeOf, parsePitch, parseScore, type ScoreText } from './notation';
 import {
+  cleared,
   finish,
   levelOf,
   mastery,
   need,
   newProgress,
+  nextBoss,
   nextStep,
   remember,
-  starsFor,
+  stageFor,
+  type StageName,
 } from './progress';
 import { Reader } from './reader';
 import { tellStory } from './story';
@@ -60,24 +63,43 @@ describe('notation', () => {
 });
 
 describe('levels', () => {
-  it.each(LEVELS.map((l) => [l.place, l] as const))('%s can be read and played', (_, level) => {
-    const s = parseScore(level);
-    expect(s.bars % 2).toBe(0);
-    expect(level.chords.trim().split(/\s+/)).toHaveLength(s.bars);
-    for (const n of s.notes) {
-      const homes = n.pitches.map((p) => homeOf(p.midi));
-      for (const h of homes) expect(h.fret).toBeLessThanOrEqual(5);
-      expect(new Set(homes.map((h) => h.string)).size).toBe(homes.length);
-    }
-    const written = new Set(s.notes.flatMap((n) => n.pitches.map((p) => p.midi)));
+  it.each(LEVELS.map((l) => [l.place, l] as const))('%s has three songs to play', (_, level) => {
+    const written = new Set<number>();
+    const pool = level.pool.flatMap((p) => p.split('+')).map((p) => parsePitch(p).midi);
+    level.songs.forEach((song, i) => {
+      for (const [music, chords] of song.parts)
+        expect([song.name, music.split('|').length, chords.split(' ').length]).toEqual([
+          song.name,
+          8,
+          8,
+        ]);
+      const s = songPage(level, i);
+      expect(s.bars).toBe(24);
+      for (const n of s.notes) {
+        const homes = n.pitches.map((p) => homeOf(p.midi));
+        for (const h of homes) expect(h.fret).toBeLessThanOrEqual(5);
+        expect(new Set(homes.map((h) => h.string)).size).toBe(homes.length);
+        for (const p of n.pitches) {
+          written.add(p.midi);
+          // Nothing outside what the section practises.
+          expect(p.midi).toBeGreaterThanOrEqual(Math.min(...pool));
+          expect(p.midi).toBeLessThanOrEqual(Math.max(...pool));
+        }
+      }
+    });
     for (const f of level.fresh) expect(written).toContain(parsePitch(f).midi);
     expect(level.pool).toContain(level.home);
+  });
+  it('has thirty-six different songs', () => {
+    const all = LEVELS.flatMap((l) => l.songs);
+    expect(new Set(all.map((s) => s.name)).size).toBe(36);
+    expect(new Set(all.map((s) => s.parts[0]![0])).size).toBe(36);
   });
   it('writes fresh pages that are always valid, varied, and end at home', () => {
     for (const level of LEVELS) {
       const pages = Array.from({ length: 60 }, () => freshPage(level, () => 0.5));
       for (const p of pages) {
-        expect(p.bars).toBe(8);
+        expect(p.bars).toBe(16);
         for (const n of p.notes)
           expect(new Set(n.pitches.map((x) => homeOf(x.midi).string)).size).toBe(n.pitches.length);
       }
@@ -176,34 +198,61 @@ describe('walking', () => {
 });
 
 describe('progress', () => {
-  it('gives stars for reading, capped by speed', () => {
-    expect([59, 60, 80, 95].map((p) => starsFor(p, 'full'))).toEqual([0, 1, 2, 3]);
-    expect([starsFor(100, 'walk'), starsFor(100, 'slow')]).toEqual([1, 2]);
-  });
   it('remembers notes and bests', () => {
     const p = newProgress();
     for (let i = 0; i < 3; i++) remember(p, 60, false);
     for (let i = 0; i < 20; i++) remember(p, 64, true);
     expect(need(p, 60)).toBeGreaterThan(need(p, 64));
     expect([mastery(p, 60), mastery(p, 64), mastery(p, 1)]).toEqual([1, 4, 0]);
-    const r = { percent: 90, score: 500, speed: 'full', page: false } as const;
+    const r = { percent: 90, score: 500, stage: 'walk', down: false, boss: null } as const;
     expect(finish(p, 'a', r)).toBe(false);
-    expect(finish(p, 'a', { ...r, percent: 70, score: 900, page: true })).toBe(true);
-    expect(levelOf(p, 'a')).toEqual({ best: 90, stars: 2, score: 900, pages: 1 });
+    expect(levelOf(p, 'a')).toMatchObject({ best: 90, cleared: 2, pages: 1 });
+    expect(finish(p, 'a', { ...r, stage: 'boss', boss: 1, percent: 85, score: 900 })).toBe(true);
+    finish(p, 'a', { ...r, stage: 'boss', boss: 2, down: true });
+    expect(levelOf(p, 'a')).toMatchObject({
+      score: 900,
+      cleared: 2,
+      beaten: [1],
+      met: 2,
+      pages: 1,
+    });
+  });
+  it('keeps what was saved before there were bosses', () => {
+    const p = newProgress();
+    Object.assign(p.levels, { a: { best: 97, stars: 3, score: 5, pages: 2 } });
+    const m = levelOf(p, 'a');
+    expect([m.cleared, m.beaten, stageFor(m)]).toEqual([3, [], 'boss']);
+  });
+  it('sends a different boss each time, the unbeaten ones first', () => {
+    const p = newProgress();
+    const beat = (boss: number) =>
+      finish(p, 'a', { percent: 90, score: 1, stage: 'boss', down: false, boss });
+    const seen = () => new Set(Array.from({ length: 60 }, () => nextBoss(levelOf(p, 'a'))));
+    expect(seen().size).toBe(3);
+    finish(p, 'a', { percent: 10, score: 1, stage: 'boss', down: true, boss: 1 });
+    expect(seen()).toEqual(new Set([0, 2]));
+    beat(0);
+    expect(seen()).toEqual(new Set([1, 2]));
+    beat(1);
+    expect(seen()).toEqual(new Set([2]));
+    beat(2);
+    expect(seen()).toEqual(new Set([0, 1]));
   });
 });
 
 describe('the story', () => {
-  it('ends with a boss, changes scene, and is different every time', () => {
+  it('changes scene, keeps a boss to the end, and is different every time', () => {
     const told = new Set<string>();
     for (const level of LEVELS) {
-      const page = parseScore(level);
+      const page = songPage(level, 0);
+      expect(new Set(tellStory(page, page.bars / 2, true).scenes)).toEqual(new Set(['boss']));
       const rows = page.bars / 2;
       for (let i = 0; i < 20; i++) {
-        const { scenes, stunts } = tellStory(page, rows);
+        const { scenes, stunts } = tellStory(page, rows, false);
         told.add(JSON.stringify([scenes, stunts]));
         expect([scenes.length, stunts.length]).toEqual([rows, page.notes.length]);
-        expect([scenes[0], scenes.at(-1)]).toEqual(['foot', 'boss']);
+        expect(scenes[0]).toBe('foot');
+        expect(scenes).not.toContain('boss');
         scenes.forEach((s, r) => expect(s).not.toBe(scenes[r - 1]));
         stunts.forEach((s, n) => {
           expect(s).not.toBe(stunts[n - 1]);
@@ -218,24 +267,19 @@ describe('the story', () => {
 
 describe('what to do next', () => {
   const step = (
-    speed: 'walk' | 'slow' | 'full',
+    stage: StageName,
     percent: number,
-    page = false,
-    next: string | null = 'Beach',
-  ) => {
-    const s = nextStep({ speed, percent, page, next });
-    return [s.go, s.speed];
-  };
-  it('climbs from walking to the band, to full speed, to new music, to the next level', () => {
-    expect(step('walk', 70)).toEqual(['replay', 'slow']);
-    expect(step('slow', 85)).toEqual(['replay', 'full']);
-    expect(step('full', 85)).toEqual(['fresh', 'full']);
-    expect(step('full', 85, true)).toEqual(['next', 'walk']);
-    expect(step('full', 85, true, null)).toEqual(['fresh', 'full']);
+    { down = false, next = 'Beach' }: { down?: boolean; next?: string | null } = {},
+  ) => nextStep({ stage, percent, down, next }).stage;
+  it('climbs from slow to walk, run, boss and the next section', () => {
+    expect([step('slow', 60), step('walk', 80), step('run', 80)]).toEqual(['walk', 'run', 'boss']);
+    expect(step('boss', 80)).toBeNull();
+    expect(step('boss', 80, { next: null })).toBe('boss');
   });
   it('steps down when it was too hard, and repeats when it was close', () => {
-    expect(step('full', 40)).toEqual(['replay', 'slow']);
-    expect(step('slow', 40)).toEqual(['replay', 'walk']);
-    expect(step('slow', 70)).toEqual(['replay', 'slow']);
+    expect([step('slow', 40), step('walk', 40), step('run', 40)]).toEqual(['slow', 'slow', 'walk']);
+    expect([step('walk', 70), step('run', 70), step('boss', 70)]).toEqual(['walk', 'run', 'boss']);
+    expect(step('boss', 90, { down: true })).toBe('run');
+    expect(cleared({ stage: 'boss', percent: 90, down: true })).toBe(false);
   });
 });

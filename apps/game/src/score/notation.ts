@@ -122,6 +122,12 @@ function triad(text: string): Triad {
   return { root, third: (root + (m[2] ? 3 : 4)) % 12, fifth: (root + 7) % 12 };
 }
 
+export const parseChords = (text: string): Triad[][] =>
+  text
+    .trim()
+    .split(/\s+/)
+    .map((c) => c.split('/').map(triad));
+
 export function parseScore(text: ScoreText): Score {
   const meter = METERS[text.meter];
   const marks: Mark[] = [];
@@ -180,10 +186,7 @@ export function parseScore(text: ScoreText): Score {
     if (Math.abs(beat - start - meter.bar) > 1e-6)
       throw new Error(`Bar ${n + 1} has ${beat - start} beats, not ${meter.bar}`);
   });
-  const chords = text.chords
-    .trim()
-    .split(/\s+/)
-    .map((c) => c.split('/').map(triad));
+  const chords = parseChords(text.chords);
   return {
     meter,
     sharps: text.sharps,

@@ -42,14 +42,19 @@ const LASTS: Record<Stunt, number> = {
   stomp: 14,
   barrage: 30,
 };
-const NEWS: Record<Scene, string> = {
+/** One for each song of a section, in the same order. */
+export const BOSS_LIST = [
+  { sprite: 'general', name: 'The general' },
+  { sprite: 'admiral', name: 'The admiral' },
+  { sprite: 'crab', name: 'The iron crab' },
+] as const;
+const NEWS: Record<Exclude<Scene, 'boss'>, string> = {
   foot: 'Go! Go! Go!',
   cart: 'Take the cart!',
   chase: 'Behind you!',
-  boss: 'The general!',
 };
 /** How fast the scenery goes by, in pixels to a beat. */
-const PACE: Record<Scene, number> = { foot: 26, cart: 90, chase: 60, boss: 14 };
+const PACE: Record<Scene, number> = { foot: 26, cart: 90, chase: 60, boss: 26 };
 export interface StageText {
   /** a big word over the battle */
   readonly shout?: string;
@@ -75,6 +80,7 @@ export class Stage {
   private close = 0.3;
   private bossHit = -99;
   private bossDone = false;
+  private weak = false;
   private blasts: Blast[] = [];
   private shots: { x: number; y: number; at: number; power: number }[] = [];
   private color = 0;
@@ -93,10 +99,13 @@ export class Stage {
     readonly level: Level,
     readonly score: Score,
     readonly reader: Reader,
+    /** which boss, if it's a fight, and the percent that beats it or clears the page */
+    private readonly boss: number | null,
+    private readonly goal: number,
     /** plays a sound effect */
     private readonly fx: (name: Fx, size?: number) => void,
   ) {
-    this.story = tellStory(score, rowsOf(score));
+    this.story = tellStory(score, rowsOf(score), boss !== null);
   }
 
   private rowAt(beat: number): number {
@@ -183,7 +192,7 @@ export class Stage {
     if (scene !== this.scene) {
       this.scene = scene;
       this.close = 0.3;
-      this.cheer(NEWS[scene]);
+      this.cheer(scene === 'boss' ? `${BOSS_LIST[this.boss ?? 0]!.name}!` : NEWS[scene]);
       if (scene !== 'foot') this.fx(scene);
     }
     this.camera += Math.max(0, Math.min(1, beat - this.lastBeat)) * (beat > 0 ? PACE[scene] : 0);
@@ -193,7 +202,7 @@ export class Stage {
     const phase = (((beat / pulse) % 1) + 1) % 1;
     const bounce = phase < 0.15 ? 2 : phase < 0.3 ? 1 : 0;
     const odd = Math.floor(beat / pulse) % 2 !== 0;
-    this.general(g, row, turn, beat, bounce);
+    if (this.boss !== null) this.fight(g, this.boss, row, beat, bounce);
     this.battle(g, row, -turn * W, beat, bounce, odd);
     if (turn) this.battle(g, row + 1, (1 - turn) * W, beat, bounce, odd);
 
@@ -268,10 +277,10 @@ export class Stage {
         const { bar, pulse } = score.meter;
         const at = Math.max(0, beat);
         const phase = (at / pulse) % 1;
-        const flash = !reader.walk && phase < 0.2;
+        const flash = !reader.waits && phase < 0.2;
         g.fillStyle = flash ? '#f89030' : '#f8d880';
         g.fillRect(x - 6, top, 13, ROW_H);
-        if (!reader.walk) {
+        if (!reader.waits) {
           const count = Math.floor((at % bar) / pulse + 1e-6) + 1;
           g.fillStyle = count === 1 ? '#c02838' : '#2a1c3c';
           g.fillRect(x - 6, top, 13, 9);
@@ -373,7 +382,7 @@ export class Stage {
         g.fillRect(x - (w >> 1) - 2, ny - 1, w + 4, 10);
         drawText(g, name, x, ny, {
           align: 'center',
-          chord: true,
+          lower: true,
           shadow: null,
           color: lit ? (t.perfect ? '#f8d848' : '#f8f8f0') : '#f07060',
         });
@@ -382,23 +391,26 @@ export class Stage {
     g.restore();
   }
 
-  /** The boss of the page: hurt by every note, and finished by the last. */
-  private general(
+  /** The boss: there for the whole song, hurt by every note, and finished at the end. */
+  private fight(
     g: CanvasRenderingContext2D,
+    boss: number,
     row: number,
-    turn: number,
     beat: number,
     bounce: number,
   ): void {
-    const last = rowsOf(this.score) - 1;
-    if (row < last - 1 || (row === last - 1 && !turn)) return;
-    const notes = this.score.notes.filter((n) => this.rowAt(n.beat) === last);
-    const hits = notes.filter((n) => this.reader.tries[n.index]!.state === 'hit').length;
-    const x = 226 + (row < last ? (1 - turn) * W : 0);
-    const final = notes.at(-1)!;
-    const over =
-      beat >= final.beat + final.beats - 0.5 && !this.reader.tries.some((t) => t.state === 'open');
-    if (over && hits >= notes.length * 0.6) {
+    const { reader, score } = this;
+    // Empty at the percent that beats it.
+    const health = Math.max(0, 1 - reader.percent / this.goal);
+    if (!health && !this.weak) {
+      this.weak = true;
+      this.cheer('Finish it!');
+    }
+    const x = 226;
+    const final = score.notes.at(-1)!;
+    const end = final.beat + final.beats;
+    const over = beat >= end - 0.5 && !reader.tries.some((t) => t.state === 'open');
+    if (over && !health) {
       if (!this.bossDone) {
         this.bossDone = true;
         this.fx('wreck', 9);
@@ -414,15 +426,18 @@ export class Stage {
       }
       return;
     }
-    // Beaten too seldom, he slips away.
-    const flee = over ? Math.min(80, (beat - final.beat - final.beats + 0.5) * 60) : 0;
+    // Not beaten, it slips away.
+    const flee = over ? Math.min(80, (beat - end + 0.5) * 60) : 0;
+    // It lunges when you miss.
+    const since = this.frame - this.hurtAt;
+    const lunge = since < 24 ? Math.sin((since / 24) * Math.PI) * 26 : 0;
     const jolt = this.frame - this.bossHit < 8 ? (this.frame % 2) * 3 : 0;
-    drawBig(g, 'boss', x + jolt + flee, FLOOR + 1 - bounce, 2);
+    drawBig(g, BOSS_LIST[boss]!.sprite, x + jolt + flee - lunge, FLOOR + 1 - bounce, 2);
     if (over) return;
     g.fillStyle = '#181028';
     g.fillRect(x - 21, FLOOR + 3, 42, 5);
     g.fillStyle = '#f04858';
-    g.fillRect(x - 20, FLOOR + 4, Math.round(40 * (1 - hits / notes.length)), 3);
+    g.fillRect(x - 20, FLOOR + 4, Math.ceil(40 * health), 3);
   }
 
   private chaser(g: CanvasRenderingContext2D, turn: number): void {
@@ -581,7 +596,7 @@ export class Stage {
     const resting = score.marks.some(
       (m) => m.note === null && beat >= m.beat && beat < m.beat + m.beats,
     );
-    const still = beat < 0 || (reader.walk && !!next && next.beat - beat < 0.02);
+    const still = beat < 0 || (reader.waits && !!next && next.beat - beat < 0.02);
     const pose = resting || still || riding ? 'idle' : `run${(this.frame >> 2) % 4}`;
     // A rest is a breath: they stand and nod to the beat.
     drawHero(g, pose, x, ground, { lean: resting && beat % score.meter.pulse < 0.3 ? 3 : 0 });
@@ -751,14 +766,14 @@ export class Stage {
     drawText(g, String(reader.score), 114, 1, { ...style, align: 'right' });
     if (reader.times > 1) drawText(g, `x${reader.times}`, 118, 1, { ...style, color: '#f8d848' });
     if (reader.streak > 2)
-      drawText(g, `Run ${reader.streak}`, 172, 1, { ...style, align: 'right', color: '#c8c0d8' });
+      drawText(g, `♪${reader.streak}`, 172, 1, { ...style, align: 'right', color: '#c8c0d8' });
     drawText(g, `${reader.percent}%`, 252, 1, { ...style, align: 'right' });
     g.fillStyle = '#403858';
     g.fillRect(178, 3, 48, 4);
-    g.fillStyle = reader.percent >= 95 ? '#f8d848' : reader.percent >= 60 ? '#90d860' : '#48a0d0';
+    g.fillStyle = reader.percent >= this.goal ? '#90d860' : '#48a0d0';
     g.fillRect(178, 3, Math.round(reader.percent * 0.48), 4);
-    // Star marks on the bar.
+    // The mark to reach.
     g.fillStyle = '#f8f8f0';
-    for (const p of [60, 80, 95]) g.fillRect(178 + Math.round(p * 0.48), 2, 1, 6);
+    g.fillRect(178 + Math.round(this.goal * 0.48), 2, 1, 6);
   }
 }

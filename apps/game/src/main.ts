@@ -4,32 +4,30 @@ import { Synth, type LeadVoice } from './audio/synth';
 import { drawText } from './gfx/font';
 import { drawNote, drawStaff, INK, PAPER } from './gfx/sheet';
 import { drawHero } from './gfx/sprites';
-import { Stage, type StageText } from './gfx/stage';
+import { BOSS_LIST, Stage, type StageText } from './gfx/stage';
 import { drawPostcard, drawWorld, FLOOR, H, W, WORLD_H } from './gfx/world';
 import { Guitar, keyNote } from './input/input';
 import { CONNECTED, type Gesture, type Move, type Pick } from './input/strings';
 import { freshPage } from './score/fresh';
-import { LEVELS, type Level } from './score/levels';
+import { LEVELS, songPage, type Level } from './score/levels';
+import { homeOf, parsePitch, placeText, type Pitch, type Score } from './score/notation';
 import {
-  homeOf,
-  parsePitch,
-  parseScore,
-  placeText,
-  type Pitch,
-  type Score,
-} from './score/notation';
-import {
+  BOSSES,
+  cleared,
+  doneOf,
   finish,
   levelOf,
   mastery,
   need,
   newProgress,
-  RATE,
+  nextBoss,
   nextStep,
+  PASS,
+  RATE,
   remember,
-  speedFor,
-  starsFor,
-  type Speed,
+  STAGES,
+  stageFor,
+  type StageName,
 } from './score/progress';
 import { Reader } from './score/reader';
 
@@ -50,8 +48,8 @@ fit();
 
 // --- Settings -------------------------------------------------------------
 const BEND_RANGES = [2, 3, 5, 7, 12, 24];
-const SPEEDS = ['walk', 'slow', 'full', 'listen'] as const;
-type Choice = (typeof SPEEDS)[number];
+const CHOICES = [...STAGES, 'listen'] as const;
+type Choice = (typeof CHOICES)[number];
 const settings = {
   /** play your guitar's notes through the game's synth too */
   guitarSound: false,
@@ -117,7 +115,8 @@ interface Play {
   name: 'play';
   level: Level;
   score: Score;
-  page: boolean;
+  /** which boss, if it's a fight */
+  boss: number | null;
   choice: Choice;
   reader: Reader;
   stage: Stage;
@@ -141,56 +140,60 @@ interface Play {
 interface Results {
   name: 'results';
   level: Level;
-  page: boolean;
-  speed: Speed;
+  stage: StageName;
+  boss: number | null;
   reader: Reader;
   percent: number;
   /** knocked out before the end */
   down: boolean;
+  /** this section's bosses beaten so far, and whether this one is new */
   stars: number;
+  fresh: boolean;
   record: boolean;
   row: number;
   frame: number;
 }
 type Screen =
   | { name: 'map'; row: number }
-  | { name: 'card'; level: Level; row: number; page: boolean; choice: Choice }
+  | { name: 'card'; level: Level; choice: Choice }
   | { name: 'notebook'; at: number }
   | { name: 'check'; pick: Pick | null; now: Pick | Move | null; seen: string }
   | { name: 'synth'; row: number }
   | { name: 'timing'; zero: number; sent: number; offs: number[]; result: number | null }
   | Play
   | Results;
-/** On the map, 0 to 11 are levels and the rest is the menu under them. */
+/** On the map, 0 to 11 are sections and the rest is the menu under them. */
 let screen: Screen = { name: 'map', row: settings.at };
 let frame = 0;
 if (import.meta.env.DEV) Object.assign(window, { game: () => screen });
 
 function openCard(
   level: Level,
-  page = false,
-  choice: Choice = speedFor(levelOf(settings.progress, level.id).stars),
+  choice: Choice = stageFor(levelOf(settings.progress, level.id)),
 ): void {
   settings.at = LEVELS.indexOf(level);
   save();
-  screen = { name: 'card', level, row: 2, page, choice };
+  screen = { name: 'card', level, choice };
 }
-/** Puts the page up to look over. The clock starts with your first note. */
-function open(level: Level, page: boolean, choice: Choice, again?: Score): void {
+/** Puts a page up to look over: new music, or a boss's song. Your first note starts the clock. */
+function open(level: Level, choice: Choice): void {
   wake();
+  const boss = choice === 'boss' ? nextBoss(levelOf(settings.progress, level.id)) : null;
   const score =
-    again ?? (page ? freshPage(level, (m) => need(settings.progress, m)) : parseScore(level));
-  const speed = choice === 'listen' ? 'full' : choice;
-  const spb = 60 / (score.tempo * RATE[speed]) / score.meter.pulse;
-  const reader = new Reader(score, spb, choice === 'walk');
+    boss === null ? freshPage(level, (m) => need(settings.progress, m)) : songPage(level, boss);
+  const stage = choice === 'listen' ? 'run' : choice;
+  const spb = 60 / (score.tempo * RATE[stage]) / score.meter.pulse;
+  const reader = new Reader(score, spb, choice === 'slow');
   screen = {
     name: 'play',
     level,
     score,
-    page,
+    boss,
     choice,
     reader,
-    stage: new Stage(level, score, reader, (name, size) => synth?.fx(name, size)),
+    stage: new Stage(level, score, reader, boss, PASS[stage], (name, size) =>
+      synth?.fx(name, size),
+    ),
     spb,
     band: null,
     started: false,
@@ -208,7 +211,7 @@ function begin(s: Play): void {
   const { ctx } = synth!;
   s.started = true;
   s.last = s.since = ctx.currentTime;
-  if (s.choice === 'walk') s.pos = 0;
+  if (s.choice === 'slow') s.pos = 0;
   else {
     const zero = ctx.currentTime + 0.25 + Band.countIn(s.score) * s.spb;
     s.band = new Band(synth!, s.score, s.spb, zero, () =>
@@ -237,9 +240,9 @@ function toMap(row = settings.at): void {
 /** One step back. */
 function back(): void {
   if (screen.name === 'play') {
-    const { level, page, choice } = screen;
+    const { level, choice } = screen;
     quiet();
-    openCard(level, page, choice === 'listen' ? undefined : choice);
+    openCard(level, choice === 'listen' ? undefined : choice);
   } else if (screen.name === 'notebook') toMap(12);
   else if (screen.name === 'synth') toMap(13);
   else if (screen.name === 'check') toMap(14);
@@ -324,37 +327,15 @@ const MENU: readonly (readonly [string, () => void])[] = [
 ];
 const COLS = 4;
 type Card = Extract<Screen, { name: 'card' }>;
-const SPEED_TEXT: Record<Choice, readonly [string, string]> = {
-  walk: ['Walk', 'Waits for you. Up to 1 star.'],
-  slow: ['Slow', 'Band at 70%. Up to 2 stars.'],
-  full: ['Full', 'Band at 100%. Up to 3 stars.'],
-  listen: ['Listen', 'Hear it played. No stars.'],
+const STAGE_TEXT: Record<Choice, readonly [name: string, what: string, goal: string]> = {
+  slow: ['Slow', 'New music. It waits for you.', 'Read 60% first time to clear it.'],
+  walk: ['Walk', 'New music, with the band at 70%.', 'Read 80% to clear it.'],
+  run: ['Run', 'New music, at full speed.', 'Read 80% to clear it.'],
+  boss: ['Boss', 'One of three, each with its song.', 'Read 80% to win its star.'],
+  listen: ['Listen', 'Hear new music, and follow it.', 'Nothing to clear.'],
 };
-const cardRows: readonly {
-  label: (c: Card) => string;
-  go: (c: Card) => void;
-  turn?: (c: Card, by: number) => void;
-}[] = [
-  {
-    label: (c) => `Music < ${c.page ? 'fresh page' : 'the piece'} >`,
-    go: (c) => void (c.page = !c.page),
-    turn: (c) => void (c.page = !c.page),
-  },
-  {
-    label: (c) => `Speed < ${SPEED_TEXT[c.choice][0]} >`,
-    go: (c) => void (c.choice = cycle(SPEEDS, c.choice, 1)),
-    turn: (c, by) => void (c.choice = cycle(SPEEDS, c.choice, by)),
-  },
-  { label: () => 'Go!', go: (c) => open(c.level, c.page, c.choice) },
-];
 const following = (l: Level): Level | null => LEVELS[LEVELS.indexOf(l) + 1] ?? null;
-const stepAfter = (r: Results) =>
-  nextStep({
-    percent: r.down ? 0 : r.percent,
-    speed: r.speed,
-    page: r.page,
-    next: following(r.level)?.place ?? null,
-  });
+const stepAfter = (r: Results) => nextStep({ ...r, next: following(r.level)?.place ?? null });
 /** The suggested step comes first; the rest are always in the same places. */
 const resultRows: readonly {
   label: (r: Results) => string;
@@ -363,17 +344,19 @@ const resultRows: readonly {
   {
     label: (r) => stepAfter(r).label,
     go: (r) => {
-      const { go, speed } = stepAfter(r);
-      if (go === 'next') openCard(following(r.level)!);
-      else if (go === 'fresh') open(r.level, true, speed);
-      else open(r.level, r.page, speed, r.reader.page);
+      const { stage } = stepAfter(r);
+      if (stage) open(r.level, stage);
+      else openCard(following(r.level)!);
     },
   },
   {
-    label: (r) => `Again: ${SPEED_TEXT[r.speed][0]}`,
-    go: (r) => open(r.level, r.page, r.speed, r.reader.page),
+    label: (r) => (r.stage === 'boss' ? 'Another boss' : `Another ${STAGE_TEXT[r.stage][0]}`),
+    go: (r) => open(r.level, r.stage),
   },
-  { label: () => 'Fresh page', go: (r) => open(r.level, true, r.speed) },
+  {
+    label: (r) => (r.stage === 'boss' ? 'Practice run' : 'Final boss'),
+    go: (r) => open(r.level, r.stage === 'boss' ? 'run' : 'boss'),
+  },
   { label: () => 'Next level', go: (r) => openCard(following(r.level) ?? LEVELS[0]!) },
   { label: () => 'Map', go: () => toMap() },
 ];
@@ -479,7 +462,7 @@ function take(s: Play, midi: number, heard: number): number | null {
     }
     s.line = '';
     begin(s);
-    if (s.choice !== 'walk') return null;
+    if (s.choice !== 'slow') return null;
   }
   const beat = s.band ? (heard - s.band.zero) / s.band.spb : s.pos;
   if (s.band && beat < -0.6) return null;
@@ -492,9 +475,9 @@ function take(s: Play, midi: number, heard: number): number | null {
     for (const p of h.note.pitches) remember(settings.progress, p.midi, clean);
     s.line = '';
     s.since = now;
-    if (s.choice === 'walk') chord(s, h.note.beat, now);
+    if (s.choice === 'slow') chord(s, h.note.beat, now);
   } else if (h.kind === 'part') s.line = 'And the other one';
-  else if (s.choice === 'walk') {
+  else if (s.choice === 'slow') {
     synth!.fx('wrong');
     s.line = h.octave
       ? `Right letter. Go ${h.way > 0 ? 'up' : 'down'} an octave`
@@ -547,10 +530,8 @@ addEventListener('keydown', (e) => {
   }
   if (screen.name === 'card' && (across || down || enter)) {
     s.blip();
-    const row = cardRows[screen.row]!;
-    if (enter) row.go(screen);
-    else if (across) row.turn?.(screen, across);
-    else screen.row = (screen.row + down + cardRows.length) % cardRows.length;
+    if (enter) open(screen.level, screen.choice);
+    else screen.choice = cycle(CHOICES, screen.choice, across || down);
     return;
   }
   if (screen.name === 'results' && (across || down || enter)) {
@@ -621,13 +602,12 @@ canvas.addEventListener('pointerdown', (e) => {
       return pressMap(line * COLS + col);
     }
     case 'card': {
-      // A row's description belongs to it.
-      const i = y < CARD_Y - 3 ? -1 : CARD_ROWS.findLastIndex((at) => y >= CARD_Y + at - 3);
-      const row = cardRows[i];
-      if (!row) return undefined;
+      if (y < CARD_Y - 6) return undefined;
       s.blip();
-      screen.row = i;
-      return row.go(screen);
+      if (y >= CARD_GO - 4) return open(screen.level, screen.choice);
+      const i = CARD_X.findLastIndex((at) => x >= at - 6);
+      if (y < CARD_Y + 11 && i >= 0) screen.choice = CHOICES[i]!;
+      return undefined;
     }
     case 'results': {
       if (y < RESULT_Y - 3) return;
@@ -679,7 +659,8 @@ setInterval(() => {
 const MAP_Y = 24;
 const MAP_STEP = 46;
 const MENU_Y = 210;
-const dim = { color: '#9890b8', shadow: null } as const;
+/** Small letters, for descriptions. */
+const dim = { color: '#a8a0c8', shadow: null, lower: true } as const;
 const gold = { color: '#f8d848', shadow: null } as const;
 const plain = { shadow: null } as const;
 
@@ -697,8 +678,8 @@ function drawMap(row: number): void {
   g.fillStyle = '#181028';
   g.fillRect(0, 0, W, H);
   drawText(g, 'Staff Sergeant', 6, 4, { scale: 2, color: '#f08050', shadow: '#58203c' });
-  const total = LEVELS.reduce((a, l) => a + levelOf(settings.progress, l.id).stars, 0);
-  drawText(g, `★${total}/36`, W - 6, 8, { ...gold, align: 'right' });
+  const total = LEVELS.reduce((a, l) => a + levelOf(settings.progress, l.id).beaten.length, 0);
+  drawText(g, `★${total}/${LEVELS.length * BOSSES}`, W - 6, 8, { ...gold, align: 'right' });
   LEVELS.forEach((l, i) => {
     const x = 7 + (i % COLS) * 61;
     const y = MAP_Y + Math.floor(i / COLS) * MAP_STEP;
@@ -706,22 +687,33 @@ function drawMap(row: number): void {
     const on = i === row;
     g.fillStyle = on ? (frame % 30 < 20 ? '#f8d848' : '#f8f8f0') : '#483c60';
     g.fillRect(x - 2, y - 2, 60, 34);
-    // The chosen one shows its colours; the rest show how much you've read.
-    drawPostcard(g, l.theme, x, y, 56, 30, on ? Math.max(0.5, m.best / 100) : m.best / 100);
+    // The chosen one shows its colours; the rest show how much is done.
+    drawPostcard(g, l.theme, x, y, 56, 30, on ? Math.max(0.5, doneOf(m)) : doneOf(m));
     drawText(g, String(i + 1), x + 2, y + 2);
-    stars(m.stars, x + 17, y + 34);
+    stars(m.beaten.length, x + 17, y + 34);
   });
   const l = LEVELS[row];
   const m = l && levelOf(settings.progress, l.id);
-  drawText(g, l ? l.place : (MENU_TEXT[row - 12] ?? ''), W / 2, 166, { ...gold, align: 'center' });
-  if (l) {
-    drawText(g, l.piece, W / 2, 177, { ...plain, align: 'center' });
-    drawText(g, l.teaches, W / 2, 188, { ...dim, align: 'center' });
+  drawText(g, l ? l.place : (MENU_TEXT[row - 12] ?? ''), W / 2, 166, {
+    ...gold,
+    align: 'center',
+    lower: !l,
+  });
+  if (l && m) {
+    drawText(g, l.teaches, W / 2, 177, { ...dim, align: 'center' });
+    drawText(
+      g,
+      `Next: ${STAGE_TEXT[stageFor(m)][0]}   Bosses ${m.beaten.length}/${BOSSES}`,
+      W / 2,
+      188,
+      {
+        ...plain,
+        align: 'center',
+      },
+    );
+    if (guitar.state.kind !== 'connected')
+      drawText(g, guitarLine(), W / 2, 198, { ...dim, align: 'center' });
   } else drawText(g, guitarLine(), W / 2, 180, { ...plain, align: 'center' });
-  if (m && (m.best || m.pages))
-    drawText(g, `Best ${m.best}%   Pages read ${m.pages}`, W / 2, 198, { ...dim, align: 'center' });
-  else if (l && guitar.state.kind !== 'connected')
-    drawText(g, guitarLine(), W / 2, 198, { ...dim, align: 'center' });
   MENU.forEach(([label], i) => {
     const on = row === LEVELS.length + i;
     drawText(g, label, 35 + i * 61, MENU_Y, { ...(on ? gold : plain), align: 'center' });
@@ -768,35 +760,49 @@ function drawLesson(notes: readonly Pitch[], top: number, sharps = 0): void {
   drawText(g, 'String', 14, top + 63, { color: '#806c68', shadow: null });
   drawText(g, '& fret'.replace('&', '+'), 14, top + 73, { color: '#806c68', shadow: null });
 }
-const CARD_Y = 143;
-/** Each row's place, leaving room for a line about the music and the speed. */
-const CARD_ROWS = [0, 23, 46];
+const CARD_Y = 145;
+const CARD_GO = 184;
+/** Where each choice's name starts. */
+const CARD_X = [30, 72, 114, 150, 192];
 function drawCard(c: Card): void {
   const m = levelOf(settings.progress, c.level.id);
   g.fillStyle = '#181028';
   g.fillRect(0, 0, W, H);
-  drawWorld(g, c.level.theme, H - WORLD_H, frame * 0.4, Math.max(0.35, m.best / 100), frame);
+  drawWorld(g, c.level.theme, H - WORLD_H, frame * 0.4, Math.max(0.35, doneOf(m)), frame);
   drawText(g, c.level.place, W / 2, 6, { ...gold, scale: 2, align: 'center' });
-  drawText(g, c.level.piece, W / 2, 25, { ...plain, align: 'center' });
+  drawText(g, c.level.teaches, W / 2, 25, { ...dim, align: 'center' });
   drawLesson(c.level.fresh.map(parsePitch), 37);
-  drawText(g, c.level.teaches, W / 2, 128, { align: 'center' });
-  box(28, CARD_Y - 6, 200, 65);
-  cardRows.forEach((r, i) => {
-    const y = CARD_Y + CARD_ROWS[i]!;
-    if (i === c.row && frame % 40 < 28) drawText(g, '▶', 32, y, gold);
-    drawText(g, r.label(c), 40, y, i === c.row ? gold : plain);
+  box(16, CARD_Y - 10, W - 32, 65);
+  // The way through, left to right: green is cleared.
+  CHOICES.forEach((choice, i) => {
+    const on = choice === c.choice;
+    const [name] = STAGE_TEXT[choice];
+    const x = CARD_X[i]!;
+    const done = choice === 'boss' ? m.beaten.length === BOSSES : i < m.cleared;
+    if (on) {
+      g.fillStyle = '#f8d848';
+      g.fillRect(x - 3, CARD_Y - 2, name.length * 6 + 5, 11);
+    }
+    drawText(g, name, x, CARD_Y, {
+      color: on ? '#181028' : done ? '#90d860' : '#f8f0d8',
+      shadow: null,
+    });
+    if (i < 3) drawText(g, '>', CARD_X[i + 1]! - 11, CARD_Y, { color: '#685c80', shadow: null });
   });
-  const about = [c.page ? 'New music every time' : 'The same every time', SPEED_TEXT[c.choice][1]];
-  about.forEach((t, i) => drawText(g, t, 40, CARD_Y + CARD_ROWS[i]! + 10, dim));
+  const [, what, goal] = STAGE_TEXT[c.choice];
+  drawText(g, what, W / 2, CARD_Y + 15, { ...dim, align: 'center' });
+  drawText(g, goal, W / 2, CARD_Y + 25, { ...dim, align: 'center' });
+  drawText(g, frame % 40 < 28 ? '▶ Go!' : '  Go!', W / 2, CARD_GO, { ...gold, align: 'center' });
   drawHero(g, `run${(frame >> 3) % 4}`, 20, H - WORLD_H + FLOOR);
-  stars(m.stars, 230, 205);
+  stars(m.beaten.length, 230, 205);
 }
 const RESULT_Y = 197;
 const RESULT_STEP = 10;
 function drawResults(s: Results): void {
   s.frame++;
-  if (s.frame === 1 && !s.down && s.percent >= 60) synth?.fx('clear');
-  if (s.frame > 60 && (s.frame - 61) % 14 === 0 && (s.frame - 61) / 14 < s.stars) synth?.fx('star');
+  const won = cleared(s);
+  if (s.frame === 1 && won) synth?.fx('clear');
+  if (s.frame === 75 && s.fresh) synth?.fx('star');
   const { reader } = s;
   g.fillStyle = '#181028';
   g.fillRect(0, 0, W, H);
@@ -804,7 +810,15 @@ function drawResults(s: Results): void {
   drawWorld(g, s.level.theme, 0, 60, Math.min(s.frame / 60, 1) * (s.percent / 100), frame);
   drawText(
     g,
-    s.down ? 'Knocked out' : s.percent >= 60 ? 'Mission complete' : 'Ink holds on',
+    s.down
+      ? 'Knocked out'
+      : s.boss !== null
+        ? won
+          ? 'Boss beaten!'
+          : 'It got away!'
+        : won
+          ? 'Mission complete'
+          : 'Ink holds on',
     W / 2,
     6,
     {
@@ -817,13 +831,23 @@ function drawResults(s: Results): void {
     scale: 4,
     align: 'center',
   });
-  for (let i = 0; i < 3; i++) {
-    const on = i < s.stars && s.frame > 60 + i * 14;
-    drawText(g, '★', 100 + i * 20, 60, { scale: 3, color: on ? '#f8d848' : '#483c60' });
-  }
+  if (s.boss !== null)
+    // A star for each of this section's bosses: a new one lands last.
+    for (let i = 0; i < BOSSES; i++) {
+      const on = i < s.stars && (!s.fresh || i < s.stars - 1 || s.frame > 74);
+      drawText(g, '★', 100 + i * 20, 60, { scale: 3, color: on ? '#f8d848' : '#483c60' });
+    }
+  else
+    drawText(
+      g,
+      won ? `${STAGE_TEXT[s.stage][0]} cleared!` : `${PASS[s.stage]}% clears it`,
+      W / 2,
+      64,
+      { align: 'center', color: won ? '#90f070' : '#f8f0d8' },
+    );
   const lean = Math.round(reader.lean * 1000);
-  const time = reader.walk
-    ? `Best run ${reader.longest}`
+  const time = reader.waits
+    ? `Best streak ${reader.longest}`
     : Math.abs(lean) < 25
       ? 'Timing spot on'
       : `${Math.abs(lean)} ms ${lean < 0 ? 'early' : 'late'}`;
@@ -844,21 +868,19 @@ function drawResults(s: Results): void {
     drawText(g, 'Every note!', W / 2, 124, { ...gold, scale: 3, align: 'center' });
     drawText(g, 'Nothing to fix here.', W / 2, 156, { ...plain, align: 'center' });
   }
-  // The way through a level, and how far along it you are.
-  const path = ['Walk', 'Slow', 'Full', 'Fresh page'];
-  const reached = s.page ? 3 : ['walk', 'slow', 'full'].indexOf(s.speed);
-  const step = stepAfter(s);
-  const goal =
-    step.go === 'fresh'
-      ? 3
-      : step.go === 'next'
-        ? 4
-        : s.page
-          ? 3
-          : ['walk', 'slow', 'full'].indexOf(step.speed);
+  // The way through a section, and how far along it you are.
+  const path = ['Slow', 'Walk', 'Run', 'Final boss'];
+  const m = levelOf(settings.progress, s.level.id);
+  const { stage } = stepAfter(s);
+  const goal = stage ? STAGES.indexOf(stage) : 4;
   let px = 41;
   path.forEach((name, i) => {
-    const color = i === goal ? '#f8d848' : i <= reached && i < goal ? '#90d860' : '#685c80';
+    const color =
+      i === goal
+        ? '#f8d848'
+        : i < m.cleared || (i === 3 && m.beaten.length)
+          ? '#90d860'
+          : '#685c80';
     drawText(g, name, px, 187, { color, shadow: null });
     px += name.length * 6 + 3;
     if (i < 3) drawText(g, '>', px, 187, { color: '#685c80', shadow: null });
@@ -921,7 +943,7 @@ function drawNotebook(at: number): void {
     188,
     plain,
   );
-  drawText(g, 'Fresh pages use your weak notes', 60, 200, dim);
+  drawText(g, 'Practice uses your weak notes more', 60, 200, dim);
   drawText(g, 'Esc to go back', W / 2, 213, { ...dim, align: 'center' });
 }
 function panel(title: string): void {
@@ -940,7 +962,7 @@ function drawCheck(s: Extract<Screen, { name: 'check' }>): void {
     align: 'center',
     color: '#f08050',
     shadow: null,
-    chord: true,
+    lower: true,
   });
   const where = last?.string
     ? `String ${last.string}  fret ${last.fret}`
@@ -975,7 +997,7 @@ function drawCheck(s: Extract<Screen, { name: 'check' }>): void {
     186,
     { align: 'center', shadow: null },
   );
-  drawText(g, 'Enter to go back', W / 2, 197, { align: 'center', color: '#9890b8', shadow: null });
+  drawText(g, 'Enter to go back', W / 2, 197, { ...dim, align: 'center' });
 }
 const median = (list: readonly number[]) =>
   [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
@@ -1016,7 +1038,7 @@ function drawSynth(row: number): void {
     } else drawText(g, `< ${c.text()} >`, BAR_X, y, { color: '#f8f8f0', shadow: null });
   });
   drawText(g, 'Play! Arrows: change  R: random', W / 2, 189, { align: 'center', shadow: null });
-  drawText(g, 'Enter to go back', W / 2, 201, { align: 'center', color: '#9890b8', shadow: null });
+  drawText(g, 'Enter to go back', W / 2, 201, { ...dim, align: 'center' });
 }
 function drawTiming(s: Extract<Screen, { name: 'timing' }>): void {
   panel('Timing');
@@ -1054,7 +1076,7 @@ function drawTiming(s: Extract<Screen, { name: 'timing' }>): void {
       { align: 'center', shadow: null },
     );
   }
-  drawText(g, 'Enter to go back', W / 2, 192, { align: 'center', color: '#9890b8', shadow: null });
+  drawText(g, 'Enter to go back', W / 2, 192, { ...dim, align: 'center' });
 }
 
 /** Plays the page itself, to follow along with. */
@@ -1076,11 +1098,10 @@ function drawPlay(s: Play): void {
   let over = false;
   if (!s.started) {
     s.pos = -1;
-    text.shout = 'Look it over';
-    text.line ??=
-      s.score.bars > 4 && frame % 360 > 180
-        ? 'Up / Down: see the rest'
-        : 'Then play the first note';
+    const flip = frame % 480;
+    text.shout = s.boss === null ? 'Look it over' : `${BOSS_LIST[s.boss]!.name}!`;
+    if (s.boss !== null && flip < 160) text.line ??= `Song: ${s.level.songs[s.boss]!.name}`;
+    text.line ??= flip >= 320 ? 'Up / Down: see the rest' : 'Then play the first note';
   } else if (s.downAt !== null) {
     text.shout = 'Knocked out!';
     over = now - s.downAt > 2.2;
@@ -1118,23 +1139,22 @@ function drawPlay(s: Play): void {
   s.stage.draw(g, s.pos, text);
   if (!over) return;
   if (s.choice === 'listen') return back();
-  const { reader, level, page, choice: speed } = s;
-  const { percent, score } = reader;
-  const { down } = reader;
-  // A knockout never counts as a pass, however much was read.
-  const counted = down ? Math.min(percent, 59) : percent;
-  const record = finish(settings.progress, level.id, { percent: counted, score, speed, page });
+  const { reader, level, boss, choice: stage } = s;
+  const { percent, score, down } = reader;
+  const before = levelOf(settings.progress, level.id).beaten.length;
+  const record = finish(settings.progress, level.id, { percent, score, stage, down, boss });
   save();
-  const earned = starsFor(counted, speed);
+  const stars = levelOf(settings.progress, level.id).beaten.length;
   screen = {
     name: 'results',
     level,
-    page,
-    speed,
+    stage,
+    boss,
     reader,
     percent,
     down,
-    stars: earned,
+    stars,
+    fresh: stars > before,
     record,
     row: 0,
     frame: 0,

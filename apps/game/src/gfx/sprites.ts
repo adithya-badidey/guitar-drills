@@ -165,8 +165,8 @@ const CART = [
   '...kmLk........kLmk...',
   '....kk..........kk....',
 ];
-/** The Ink's general: a big one, at the end of every page. */
-const BOSS = [
+/** The bosses: the Ink's general, its admiral, and a crab made of iron. */
+const GENERAL = [
   '.......kkkkkkkk.......',
   '......kyyyyyyyyk......',
   '.....knnnnyynnnnk.....',
@@ -187,6 +187,50 @@ const BOSS = [
   '...kvvvvvvvvvvvvvvk...',
   '...kvvvkkkkkkkkvvvk...',
   '..kkkkkk......kkkkkk..',
+];
+const ADMIRAL = [
+  '........kkkkkk........',
+  '.......kyyyyyyk.......',
+  '.....kknnnyynnnkk.....',
+  '....kkkkkkkkkkkkkk....',
+  '....kvvvvvvvvvvvvk....',
+  '...kvvvvvvvvvvvvvvk...',
+  '...kvwwwwvvvvwwwwvk...',
+  '...kvwkkwvvvvwkkwvk...',
+  '...kvwkkwvvvvwkkwvk...',
+  '...kvvwwvvvvvvwwvvk...',
+  '...kvvvvvkkkkvvvvvk...',
+  '...kvvvvkrrrrkvvvvk...',
+  '....kvvvvkkkkvvvvk....',
+  '..kkvvvvvvvvvvvvvvkk..',
+  '.kvvkvvkvvkkvvkvvkvvk.',
+  'kvvk.kvk.kvvk.kvk.kvvk',
+  'kvk..kvk.kvvk.kvk..kvk',
+  'kvvk.kvvkkvvkkvvk.kvvk',
+  '.kwvk.kwvkkkkvwk.kvwk.',
+  '..kkk..kkk..kkk..kkk..',
+];
+const CRAB = [
+  '..kk..............kk..',
+  '.kmmk............kmmk.',
+  'kmLmmk..........kmmLmk',
+  'kmk.kmk........kmk.kmk',
+  'kmk.kmk........kmk.kmk',
+  '.kmmmk..kkkkkk..kmmmk.',
+  '..kmk.kknnnnnnkk.kmk..',
+  '..kmkknnnnyynnnnkkmk..',
+  '...kknnwwwnnwwwnnkk...',
+  '...knnnwkwnnwkwnnnk...',
+  '...knnnwwwnnwwwnnnk...',
+  '..knnnnnnnnnnnnnnnnk..',
+  '..knykwkwkwkwkwkwynk..',
+  '..knykkkkkkkkkkkkynk..',
+  '...knnnnnnnnnnnnnnk...',
+  '..kkkkkkkkkkkkkkkkkk..',
+  '.kmk.kmk......kmk.kmk.',
+  'kmk..kmk......kmk..kmk',
+  'kmk..kmk......kmk..kmk',
+  'kk...kk........kk...kk',
 ];
 /** What comes up behind you: all teeth. */
 const CHASER = [
@@ -227,7 +271,13 @@ const CHASER = [
     '...kk..kkk...kkk....',
   ],
 ];
-const big = { cart: [bake(CART)], boss: [bake(BOSS)], chaser: CHASER.map(bake) };
+const big = {
+  cart: [bake(CART)],
+  general: [bake(GENERAL)],
+  admiral: [bake(ADMIRAL)],
+  crab: [bake(CRAB)],
+  chaser: CHASER.map(bake),
+};
 /** Draws something large, scaled up in whole steps, standing at y and centred on x. */
 export function drawBig(
   g: CanvasRenderingContext2D,
