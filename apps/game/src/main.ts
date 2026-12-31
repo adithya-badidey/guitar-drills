@@ -1,6 +1,6 @@
 import { Band, keysNote, playPart } from './audio/band';
 import { KNOBS, presetOf, PRESETS, randomPatch, readPatch, WAVES, type Patch } from './audio/patch';
-import { Synth, type LeadVoice } from './audio/synth';
+import { INSTRUMENTS, Synth, type Instrument, type LeadVoice } from './audio/synth';
 import { drawText } from './gfx/font';
 import { drawNote, drawStaff, INK, PAPER } from './gfx/sheet';
 import { drawHero } from './gfx/sprites';
@@ -51,6 +51,8 @@ fit();
 const BEND_RANGES = [2, 3, 5, 7, 12, 24];
 const CHOICES = [...STAGES, 'listen'] as const;
 type Choice = (typeof CHOICES)[number];
+const evenMix = () =>
+  Object.fromEntries(INSTRUMENTS.map((who) => [who, 7])) as Record<Instrument, number>;
 const settings = {
   /** play your guitar's notes through the game's synth too */
   guitarSound: false,
@@ -65,6 +67,8 @@ const settings = {
   effects: 7,
   /** how loud the band is, 0 to 10; the click stays */
   band: 7,
+  /** how loud each part of it is, 0 to 10 */
+  mix: evenMix(),
   progress: newProgress(),
   /** the level last chosen */
   at: 0,
@@ -77,6 +81,9 @@ try {
   settings.patch = readPatch(settings.patch);
   if (!(settings.effects >= 0 && settings.effects <= 10)) settings.effects = 7;
   if (!(settings.band >= 0 && settings.band <= 10)) settings.band = 7;
+  settings.mix = { ...evenMix(), ...settings.mix };
+  for (const who of INSTRUMENTS)
+    if (!(settings.mix[who] >= 0 && settings.mix[who] <= 10)) settings.mix[who] = 7;
   settings.progress = { ...newProgress(), ...settings.progress };
   if (!LEVELS[settings.at]) settings.at = 0;
 } catch {
@@ -104,6 +111,7 @@ function wake(): Synth {
     synth.setPatch(settings.patch);
     synth.setEffects(settings.effects);
     synth.setBand(settings.band);
+    for (const who of INSTRUMENTS) synth.setLevel(who, settings.mix[who]);
   }
   if (synth.ctx.state !== 'running' && !(screen.name === 'play' && screen.paused))
     void synth.ctx.resume();
@@ -177,6 +185,7 @@ type Screen =
   | { name: 'notebook'; at: number }
   | { name: 'check'; pick: Pick | null; now: Pick | Move | null; seen: string }
   | { name: 'synth'; row: number }
+  | { name: 'sounds'; row: number; band: Band; score: Score }
   | { name: 'timing'; zero: number; sent: number; offs: number[]; result: number | null }
   | Holding
   | Play
@@ -257,6 +266,7 @@ function toMap(row = settings.at): void {
     quiet();
     save();
   }
+  if (screen.name === 'sounds') quiet();
   screen = { name: 'map', row };
 }
 /** One step back. */
@@ -265,10 +275,12 @@ function back(): void {
     const { level, choice } = screen;
     quiet();
     openCard(level, choice === 'listen' ? undefined : choice);
-  } else if (screen.name === 'notebook') toMap(12);
-  else if (screen.name === 'synth') toMap(13);
-  else if (screen.name === 'check') toMap(14);
-  else if (screen.name === 'timing' || screen.name === 'holding') toMap(15);
+  } else if (screen.name === 'notebook') toMap(menuRow('Notes'));
+  else if (screen.name === 'synth') toMap(menuRow('Guitar'));
+  else if (screen.name === 'sounds') toMap(menuRow('Sounds'));
+  else if (screen.name === 'check') toMap(menuRow('Check'));
+  else if (screen.name === 'timing') toMap(menuRow('Timing'));
+  else if (screen.name === 'holding') toMap(menuRow('Holds'));
   else toMap();
 }
 function pause(on: boolean): void {
@@ -301,29 +313,6 @@ const controls: readonly Control[] = [
     turn: () => void (settings.guitarSound = !settings.guitarSound),
   },
   {
-    label: 'Game effects',
-    text: () => String(settings.effects),
-    level: () => settings.effects,
-    turn: (by) => {
-      settings.effects = clamp(settings.effects + by, 0, 10);
-      synth?.setEffects(settings.effects);
-      synth?.fx('clap', 4);
-    },
-  },
-  {
-    label: 'Band',
-    text: () => String(settings.band),
-    level: () => settings.band,
-    turn: (by) => {
-      turnBand(by);
-      if (!synth) return;
-      synth.kick(synth.ctx.currentTime);
-      synth.bass(synth.ctx.currentTime, 36, 0.8);
-      synth.violin(synth.ctx.currentTime, 76, 0.8);
-      synth.horn(synth.ctx.currentTime, 64, 0.8);
-    },
-  },
-  {
     label: 'Preset',
     text: () => PRESETS[presetOf(settings.patch)]?.[0] ?? 'My own',
     turn: (by) => {
@@ -349,8 +338,47 @@ const controls: readonly Control[] = [
     turn: (by) => change({ [id]: clamp(settings.patch[id] + by, 0, 10) }),
   })),
 ];
-const KNOB_Y = 45;
-const KNOB_H = 9;
+const soundControls: readonly Control[] = [
+  {
+    label: 'Effects',
+    text: () => String(settings.effects),
+    level: () => settings.effects,
+    turn: (by) => {
+      settings.effects = clamp(settings.effects + by, 0, 10);
+      synth?.setEffects(settings.effects);
+      synth?.fx('clap', 4);
+    },
+  },
+  {
+    label: 'Whole band',
+    text: () => String(settings.band),
+    level: () => settings.band,
+    turn: turnBand,
+  },
+  ...INSTRUMENTS.map((who): Control => ({
+    label: `${who[0]!.toUpperCase()}${who.slice(1)}`,
+    text: () => String(settings.mix[who]),
+    level: () => settings.mix[who],
+    turn: (by) => {
+      settings.mix[who] = clamp(settings.mix[who] + by, 0, 10);
+      synth?.setLevel(who, settings.mix[who]);
+    },
+  })),
+];
+/** The two menus of controls: what's in them, where the first is, and how far apart they are. */
+const PANELS = {
+  synth: { list: controls, top: 45, step: 9 },
+  sounds: { list: soundControls, top: 50, step: 16 },
+} as const;
+/** The band plays the chosen level's first song while you set it, over and over. */
+function sounds(row = 1): void {
+  const s = wake();
+  const level = LEVELS[settings.at]!;
+  const score = songPage(level, 0);
+  const spb = 60 / score.tempo / score.meter.pulse;
+  const zero = s.ctx.currentTime + 0.2 + Band.countIn(score) * spb;
+  screen = { name: 'sounds', row, score, band: new Band(s, score, arrange(score), spb, zero) };
+}
 const BAR_X = 116;
 const BAR_STEP = 8;
 
@@ -360,12 +388,23 @@ const TAPS = 12;
 const HOLD_TAPS = 20;
 const HOLD_BAR = 4;
 
-const MENU: readonly (readonly [string, () => void])[] = [
-  ['Notebook', () => void (screen = { name: 'notebook', at: 9 })],
-  ['Sound', () => void (screen = { name: 'synth', row: 3 })],
-  ['Check', () => void (screen = { name: 'check', pick: null, now: null, seen: '' })],
-  ['Timing', timing],
+const MENU: readonly (readonly [label: string, what: string, go: () => void])[] = [
+  [
+    'Notes',
+    'Every note, and how well you know it',
+    () => void (screen = { name: 'notebook', at: 9 }),
+  ],
+  ['Guitar', "Your guitar's own synth", () => void (screen = { name: 'synth', row: 1 })],
+  ['Sounds', 'The band, the click and the effects', () => sounds()],
+  [
+    'Check',
+    'See what the guitar is sending',
+    () => void (screen = { name: 'check', pick: null, now: null, seen: '' }),
+  ],
+  ['Timing', "Test the guitar's delay", timing],
+  ['Holds', 'Test how long it can follow a note', holding],
 ];
+const menuRow = (label: string) => LEVELS.length + MENU.findIndex(([l]) => l === label);
 const COLS = 4;
 type Card = Extract<Screen, { name: 'card' }>;
 const STAGE_TEXT: Record<Choice, readonly [name: string, what: string, goal: string]> = {
@@ -632,7 +671,16 @@ addEventListener('keydown', (e) => {
     s.blip();
     const { row } = screen;
     if (enter) return pressMap(row);
-    const next = row + across + down * COLS;
+    // The menu under the map has more in a row than the map does.
+    const place = row - LEVELS.length;
+    const next =
+      place >= 0 && down
+        ? down < 0
+          ? LEVELS.length - COLS + Math.floor(((place + 0.5) * COLS) / MENU.length)
+          : row
+        : down > 0 && row >= LEVELS.length - COLS
+          ? LEVELS.length + Math.floor((((row % COLS) + 0.5) * MENU.length) / COLS)
+          : row + across + down * COLS;
     if (next >= 0 && next < LEVELS.length + MENU.length) screen.row = next;
     return;
   }
@@ -665,11 +713,17 @@ addEventListener('keydown', (e) => {
     s.lead(s.ctx.currentTime, NOTEBOOK[screen.at]!.midi, 70).release(0.3);
     return;
   }
-  if (screen.name === 'synth') {
-    if (down) screen.row = (screen.row + down + controls.length) % controls.length;
-    else if (across) controls[screen.row]!.turn(across);
-    else if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) change(randomPatch());
-    if (across || down || e.key.toLowerCase() === 'r') return save();
+  if (screen.name === 'synth' || screen.name === 'sounds') {
+    const { list } = PANELS[screen.name];
+    const r = e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey;
+    if (down) screen.row = (screen.row + down + list.length) % list.length;
+    else if (across) list[screen.row]!.turn(across);
+    else if (r && screen.name === 'synth') change(randomPatch());
+    else if (r) {
+      settings.mix = evenMix();
+      for (const who of INSTRUMENTS) s.setLevel(who, 7);
+    }
+    if (across || down || r) return save();
   }
   if (screen.name === 'check' && across) {
     settings.bendRange = guitar.tracker.bendRange = cycle(
@@ -680,8 +734,7 @@ addEventListener('keydown', (e) => {
     return save();
   }
   if (enter) {
-    if (screen.name === 'timing' && screen.result) holding();
-    else if (screen.name !== 'play') back();
+    if (screen.name !== 'play') back();
     else if (screen.started) pause(!screen.paused);
     else begin(screen);
     return;
@@ -694,7 +747,7 @@ addEventListener('keydown', (e) => {
 });
 function pressMap(row: number): void {
   if (row < LEVELS.length) openCard(LEVELS[row]!);
-  else MENU[row - LEVELS.length]![1]();
+  else MENU[row - LEVELS.length]![2]();
 }
 /** Computer keys ring until you let go, like a string. */
 const held = new Map<string, number>();
@@ -711,9 +764,13 @@ canvas.addEventListener('pointerdown', (e) => {
   const y = ((e.clientY - r.top) / r.height) * H;
   switch (screen.name) {
     case 'map': {
+      if (y >= MENU_Y - 4) {
+        s.blip();
+        return pressMap(LEVELS.length + clamp(Math.floor((x - 2) / MENU_W), 0, MENU.length - 1));
+      }
       const col = clamp(Math.floor((x - 6) / 61), 0, COLS - 1);
-      const line = y >= MENU_Y - 4 ? 3 : Math.floor((y - MAP_Y) / MAP_STEP);
-      if (line < 0 || line > 3) return;
+      const line = Math.floor((y - MAP_Y) / MAP_STEP);
+      if (line < 0 || line > 2) return;
       s.blip();
       return pressMap(line * COLS + col);
     }
@@ -738,10 +795,12 @@ canvas.addEventListener('pointerdown', (e) => {
       s.lead(s.ctx.currentTime, NOTEBOOK[screen.at]!.midi, 70).release(0.3);
       return;
     }
-    case 'synth': {
+    case 'synth':
+    case 'sounds': {
       if (y > 190) return back();
-      const i = Math.floor((y - KNOB_Y + 1) / KNOB_H);
-      const c = controls[i];
+      const { list, top, step } = PANELS[screen.name];
+      const i = Math.floor((y - top + 1) / step);
+      const c = list[i];
       if (!c) return;
       screen.row = i;
       // A bar goes to where you click; the others step on, or back on their left half.
@@ -751,20 +810,25 @@ canvas.addEventListener('pointerdown', (e) => {
     }
     case 'play':
       return screen.started ? pause(!screen.paused) : begin(screen);
-    case 'timing':
-      return screen.result ? holding() : back();
     default:
       back();
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause(true);
+  if (!document.hidden) return;
+  if (screen.name === 'sounds') back();
+  else pause(true);
 });
 
 // --- Sound is scheduled off the drawing loop, so a slow frame can't upset the band ---
 setInterval(() => {
   if (!synth || synth.ctx.state !== 'running') return;
   if (screen.name === 'play') screen.band?.tick();
+  if (screen.name === 'sounds') {
+    const { band, score, row } = screen;
+    band.tick();
+    if (synth.ctx.currentTime > band.zero + (score.beats + 1) * band.spb) sounds(row);
+  }
   if ((screen.name === 'timing' || screen.name === 'holding') && screen.result === null) {
     const taps = screen.name === 'timing' ? TAPS : HOLD_TAPS;
     while (screen.sent < taps && screen.zero + screen.sent * GRID < synth.ctx.currentTime + 0.2) {
@@ -778,6 +842,7 @@ setInterval(() => {
 const MAP_Y = 24;
 const MAP_STEP = 46;
 const MENU_Y = 210;
+const MENU_W = 42;
 /** Small letters, for descriptions. */
 const dim = { color: '#a8a0c8', shadow: null, lower: true } as const;
 const gold = { color: '#f8d848', shadow: null } as const;
@@ -813,7 +878,7 @@ function drawMap(row: number): void {
   });
   const l = LEVELS[row];
   const m = l && levelOf(settings.progress, l.id);
-  drawText(g, l ? l.place : (MENU_TEXT[row - 12] ?? ''), W / 2, 166, {
+  drawText(g, l ? l.place : (MENU[row - LEVELS.length]?.[1] ?? ''), W / 2, 166, {
     ...gold,
     align: 'center',
     lower: !l,
@@ -835,19 +900,13 @@ function drawMap(row: number): void {
   } else drawText(g, guitarLine(), W / 2, 180, { ...plain, align: 'center' });
   MENU.forEach(([label], i) => {
     const on = row === LEVELS.length + i;
-    drawText(g, label, 35 + i * 61, MENU_Y, { ...(on ? gold : plain), align: 'center' });
+    drawText(g, label, 2 + (i + 0.5) * MENU_W, MENU_Y, { ...(on ? gold : plain), align: 'center' });
     if (on) {
       g.fillStyle = '#f8d848';
-      g.fillRect(12 + i * 61, MENU_Y + 9, 46, 1);
+      g.fillRect(4 + i * MENU_W, MENU_Y + 9, MENU_W - 4, 1);
     }
   });
 }
-const MENU_TEXT = [
-  'Every note, and how well you know it',
-  "Your guitar's synth, and effects",
-  'See what the guitar is sending',
-  'Test its delay, and holding notes',
-];
 function guitarLine(): string {
   switch (guitar.state.kind) {
     case 'connected':
@@ -995,7 +1054,7 @@ function drawResults(s: Results): void {
   // Most holds failing, on a pickup that was never tested, may be the pickup.
   const doubt = settings.follows === null && worst && worst.right < worst.of / 2;
   const advice = doubt
-    ? 'Held them all? Test it in Timing'
+    ? 'Held them all? Try the Holds test'
     : worst
       ? `${LENGTHS[worst.beats] ?? 'Long notes'}: held ${worst.right} of ${worst.of}`
       : '';
@@ -1158,13 +1217,15 @@ function drawCheck(s: Extract<Screen, { name: 'check' }>): void {
   drawText(
     g,
     guitar.tracker.bendsSeen
-      ? `Bend range < ${guitar.tracker.bendRange} >`
-      : 'Bends off: press both buttons',
+      ? `String bends: on, range < ${guitar.tracker.bendRange} >`
+      : 'String bends: none seen (optional)',
     W / 2,
-    186,
+    181,
     { align: 'center', shadow: null },
   );
-  drawText(g, 'Enter to go back', W / 2, 197, { ...dim, align: 'center' });
+  if (!guitar.tracker.bendsSeen)
+    drawText(g, 'On/off: both pickup buttons at once', W / 2, 190, { ...dim, align: 'center' });
+  drawText(g, 'Enter to go back', W / 2, 200, { ...dim, align: 'center' });
 }
 const median = (list: readonly number[]) =>
   [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
@@ -1187,8 +1248,20 @@ function drawSynth(row: number): void {
     g.fillRect(BAR_X - 41 + i, 28 + top, 1, Math.abs(v - last) + 1);
     last = v;
   }
-  controls.forEach((c, i) => {
-    const y = KNOB_Y + i * KNOB_H;
+  drawControls('synth', row);
+  drawText(g, 'Play! Arrows: change  R: random', W / 2, 192, { align: 'center', shadow: null });
+  drawText(g, 'Enter to go back', W / 2, 202, { ...dim, align: 'center' });
+}
+function drawSounds(row: number): void {
+  panel('Sounds');
+  drawControls('sounds', row);
+  drawText(g, 'Arrows: change  R: even mix', W / 2, 183, { align: 'center', shadow: null });
+  drawText(g, 'Enter to go back', W / 2, 197, { ...dim, align: 'center' });
+}
+function drawControls(which: keyof typeof PANELS, row: number): void {
+  const { list, top, step } = PANELS[which];
+  list.forEach((c, i) => {
+    const y = top + i * step;
     const on = i === row;
     if (on) {
       g.fillStyle = '#382c54';
@@ -1204,8 +1277,6 @@ function drawSynth(row: number): void {
       drawText(g, c.text(), 230, y, { align: 'right', shadow: null });
     } else drawText(g, `< ${c.text()} >`, BAR_X, y, { color: '#f8f8f0', shadow: null });
   });
-  drawText(g, 'Play! Arrows: change  R: random', W / 2, 192, { align: 'center', shadow: null });
-  drawText(g, 'Enter to go back', W / 2, 202, { ...dim, align: 'center' });
 }
 function drawTiming(s: Extract<Screen, { name: 'timing' }>): void {
   panel('Timing');
@@ -1235,22 +1306,19 @@ function drawTiming(s: Extract<Screen, { name: 'timing' }>): void {
       124,
       { scale: Number.isNaN(s.result) ? 1 : 2, align: 'center', color: '#f08050', shadow: null },
     );
-    drawText(
-      g,
-      Number.isNaN(s.result) ? 'Go back and try again.' : 'Saved. Now test holding notes.',
-      W / 2,
-      150,
-      { align: 'center', shadow: null },
-    );
+    drawText(g, Number.isNaN(s.result) ? 'Go back and try again.' : 'Saved.', W / 2, 150, {
+      align: 'center',
+      shadow: null,
+    });
   }
-  drawText(g, s.result ? 'Enter: the hold test   Esc: back' : 'Enter to go back', W / 2, 192, {
+  drawText(g, 'Enter to go back', W / 2, 192, {
     ...dim,
     align: 'center',
   });
 }
 /** Finds how long the pickup can follow a note that you know was held. */
 function drawHolding(s: Holding): void {
-  panel('Holding');
+  panel('Holds');
   const lines = [
     'Listen to four clicks.',
     'Then play a note on every 1,',
@@ -1404,6 +1472,9 @@ function draw(): void {
       break;
     case 'check':
       drawCheck(screen);
+      break;
+    case 'sounds':
+      drawSounds(screen.row);
       break;
     case 'synth':
       drawSynth(screen.row);

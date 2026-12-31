@@ -48,6 +48,13 @@ export type Fx =
   | 'out'
   | 'star';
 
+export const INSTRUMENTS = ['click', 'drums', 'chords', 'bass', 'violin', 'horn'] as const;
+export type Instrument = (typeof INSTRUMENTS)[number];
+interface Bus {
+  readonly dry: AudioNode;
+  readonly echo: AudioNode;
+}
+
 export class Synth {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' });
   private readonly dry = this.ctx.createGain();
@@ -58,8 +65,17 @@ export class Synth {
   /** the band, but not the beat, with its own volume and way into the echo */
   private readonly players = this.ctx.createGain();
   private readonly playersEcho = this.ctx.createGain();
+  /** a volume for each of the band, before the band's own; the click has one to itself */
+  private readonly mixer = Object.fromEntries(
+    INSTRUMENTS.map((who) => {
+      const [dry, echo] = [this.ctx.createGain(), this.ctx.createGain()];
+      dry.connect(who === 'click' ? this.dry : this.players);
+      echo.connect(who === 'click' ? this.echo : this.playersEcho);
+      return [who, { dry, echo }];
+    }),
+  ) as unknown as Record<Instrument, Bus>;
   /** where new sounds go */
-  private into = this.dry;
+  private into: Bus = { dry: this.dry, echo: this.echo };
   private readonly noiseBuffer: AudioBuffer;
   // The guitar's own path. Every note has its own oscillators, filter and grit, so
   // chords stay clear; they meet here, at the volume, on the way out and to the echo.
@@ -170,13 +186,26 @@ export class Synth {
   }
 
   private route(node: GainNode, echo: number): void {
-    node.connect(this.into);
+    node.connect(this.into.dry);
     if (!echo) return;
     const send = this.ctx.createGain();
     send.gain.value = echo;
-    node.connect(send).connect(this.into === this.players ? this.playersEcho : this.echo);
+    node.connect(send).connect(this.into.echo);
   }
 
+  /** Plays something through one instrument's volume. */
+  private as(who: Instrument, play: () => void): void {
+    const before = this.into;
+    this.into = this.mixer[who];
+    play();
+    this.into = before;
+  }
+  /** How loud one of the band is, from 0 to 10. */
+  setLevel(who: Instrument, level: number): void {
+    const { dry, echo } = this.mixer[who];
+    for (const { gain } of [dry, echo] as GainNode[])
+      gain.setTargetAtTime((level / 7) ** 1.5, this.ctx.currentTime, 0.02);
+  }
   /** How loud the band is, from 0 to 10. The click stays. */
   setBand(level: number): void {
     for (const { gain } of [this.players, this.playersEcho])
@@ -228,7 +257,7 @@ export class Synth {
         zap(Math.random() * 0.12, m, m + 4, length, gain, 'sawtooth');
       }
     };
-    this.into = this.effects;
+    this.into = { dry: this.effects, echo: this.echo };
     switch (name) {
       case 'clap':
         hands(3 + size * 2, 0.16, 0.32);
@@ -317,7 +346,7 @@ export class Synth {
         zap(0, 88, 88, 0.07, 0.1, 'square');
         zap(0.06, 95, 95, 0.3, 0.1, 'square');
     }
-    this.into = this.dry;
+    this.into = { dry: this.dry, echo: this.echo };
   }
   blip(): void {
     this.tone({ at: this.ctx.currentTime, midi: 84, length: 0.05, gain: 0.05, wave: 'square' });
@@ -430,24 +459,20 @@ export class Synth {
   // --- The kit ---
   /** The beat itself: high and hard, so it cuts through whatever else is playing. */
   click(at: number, strong: boolean): void {
-    this.tone({
-      at,
-      midi: strong ? 95 : 88,
-      length: 0.06,
-      gain: strong ? 0.2 : 0.14,
-      wave: 'square',
-      cutoff: 7000,
+    this.as('click', () => {
+      this.tone({
+        at,
+        midi: strong ? 95 : 88,
+        length: 0.06,
+        gain: strong ? 0.2 : 0.14,
+        wave: 'square',
+        cutoff: 7000,
+      });
+      this.noise(at, 0.025, strong ? 0.22 : 0.15, 'highpass', 4000);
     });
-    this.noise(at, 0.025, strong ? 0.22 : 0.15, 'highpass', 4000);
-  }
-  /** The drums are part of the band, so they go through its volume; the click doesn't. */
-  private drums(play: () => void): void {
-    this.into = this.players;
-    play();
-    this.into = this.dry;
   }
   kick(at: number, v = 1): void {
-    this.drums(() =>
+    this.as('drums', () =>
       this.tone({
         at,
         midi: 50,
@@ -460,43 +485,54 @@ export class Synth {
     );
   }
   hat(at: number, v = 1): void {
-    this.drums(() => this.noise(at, 0.05, 0.1 * v, 'highpass', 7000));
+    this.as('drums', () => this.noise(at, 0.05, 0.1 * v, 'highpass', 7000));
   }
   ride(at: number, v = 1): void {
-    this.drums(() => {
+    this.as('drums', () => {
       this.noise(at, 0.32, 0.07 * v, 'bandpass', 7200, 0.1);
       this.tone({ at, midi: 101, length: 0.12, gain: 0.008 * v, wave: 'square' });
     });
   }
   brush(at: number, v = 1): void {
-    this.drums(() => this.noise(at, 0.13, 0.13 * v, 'bandpass', 2200, 0.25));
+    this.as('drums', () => this.noise(at, 0.13, 0.13 * v, 'bandpass', 2200, 0.25));
   }
   bass(at: number, midi: number, length: number): void {
-    this.into = this.players;
-    this.tone({ at, midi, length, gain: 0.28, wave: 'triangle', cutoff: 900, attack: 0.008 });
-    this.into = this.dry;
+    this.as('bass', () => {
+      this.tone({ at, midi, length, gain: 0.28, wave: 'triangle', cutoff: 900, attack: 0.008 });
+    });
   }
   keys(at: number, midi: number, length: number, v = 1): void {
-    this.into = this.players;
-    this.tone({ at, midi, length, gain: 0.05 * v, wave: 'triangle', cutoff: 2600, echo: 0.3 });
-    this.tone({
-      at,
-      midi: midi + 12,
-      length: length * 0.5,
-      gain: 0.016 * v,
-      wave: 'sine',
-      echo: 0.2,
+    this.as('chords', () => {
+      this.tone({ at, midi, length, gain: 0.05 * v, wave: 'triangle', cutoff: 2600, echo: 0.3 });
+      this.tone({
+        at,
+        midi: midi + 12,
+        length: length * 0.5,
+        gain: 0.016 * v,
+        wave: 'sine',
+        echo: 0.2,
+      });
     });
-    this.into = this.dry;
   }
   violin(at: number, midi: number, length: number): void {
-    this.bowed(at, midi, length, { wave: 'sawtooth', gain: 0.1, cutoff: 2800, attack: 0.05 });
+    this.bowed('violin', at, midi, length, {
+      wave: 'sawtooth',
+      gain: 0.1,
+      cutoff: 2800,
+      attack: 0.05,
+    });
   }
   horn(at: number, midi: number, length: number): void {
-    this.bowed(at, midi, length, { wave: 'square', gain: 0.055, cutoff: 900, attack: 0.07 });
+    this.bowed('horn', at, midi, length, {
+      wave: 'square',
+      gain: 0.055,
+      cutoff: 900,
+      attack: 0.07,
+    });
   }
   /** A note that holds its level, with a little vibrato once it's settled. */
   private bowed(
+    who: Instrument,
     when: number,
     midi: number,
     length: number,
@@ -523,9 +559,7 @@ export class Synth {
     g.gain.setValueAtTime(v.gain, end - 0.05);
     g.gain.linearRampToValueAtTime(0.0001, end + 0.06);
     osc.connect(f).connect(g);
-    this.into = this.players;
-    this.route(g, 0.3);
-    this.into = this.dry;
+    this.as(who, () => this.route(g, 0.3));
     for (const o of [osc, wobble]) {
       o.start(at);
       o.stop(end + 0.08);
