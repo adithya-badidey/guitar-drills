@@ -549,6 +549,7 @@ addEventListener('keydown', (e) => {
     else screen.row = Math.min(4, screen.row < 3 ? screen.row + 2 : screen.row);
     return;
   }
+  if (screen.name === 'play' && !screen.started && down) return screen.stage.look(down);
   if (screen.name === 'notebook' && (across || down)) {
     screen.at = clamp(screen.at + across + down * 9, 0, NOTEBOOK.length - 1);
     s.lead(s.ctx.currentTime, NOTEBOOK[screen.at]!.midi, 70).release(0.3);
@@ -771,10 +772,7 @@ function drawCard(c: Card): void {
     if (i === c.row && frame % 40 < 28) drawText(g, '▶', 32, y, gold);
     drawText(g, r.label(c), 40, y, i === c.row ? gold : plain);
   });
-  const about = [
-    c.page ? 'New music every time' : 'The same every time',
-    SPEED_TEXT[c.choice][1],
-  ];
+  const about = [c.page ? 'New music every time' : 'The same every time', SPEED_TEXT[c.choice][1]];
   about.forEach((t, i) => drawText(g, t, 40, CARD_Y + CARD_ROWS[i]! + 10, dim));
   drawHero(g, `run${(frame >> 3) % 4}`, 20, H - WORLD_H + FLOOR);
   stars(m.stars, 230, 205);
@@ -1063,7 +1061,10 @@ function drawPlay(s: Play): void {
   if (!s.started) {
     s.pos = -1;
     text.shout = 'Look it over';
-    text.line ??= 'Then play the first note';
+    text.line ??=
+      s.score.bars > 4 && frame % 360 > 180
+        ? 'Up / Down: see the rest'
+        : 'Then play the first note';
   } else if (s.downAt !== null) {
     text.shout = 'Knocked out!';
     over = now - s.downAt > 2.2;

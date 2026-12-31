@@ -63,6 +63,9 @@ export interface StageText {
 
 export class Stage {
   private frame = 0;
+  /** lines scrolled down before the start, and as drawn */
+  private peek = 0;
+  private shown = 0;
   private heroX = 0;
   private heroY = FLOOR;
   private stunt: { kind: Stunt; at: number; note: Note } | null = null;
@@ -149,7 +152,10 @@ export class Stage {
     const per = rowBeats(score);
     this.color += ((reader.percent / 100) ** 0.7 - this.color) * 0.08;
 
-    this.page(g, beat, row);
+    const left = (row + 1) * per - beat;
+    const more = row + 1 < rowsOf(score);
+    const turn = more && left < TURN ? 1 - left / TURN : 0;
+    this.page(g, beat, row, turn);
 
     // --- The world: this row, sliding to the next one just before it starts ---
     g.save();
@@ -159,9 +165,6 @@ export class Stage {
     const jolt = this.shake > 0.5 ? (this.frame % 2 ? 1 : -1) * Math.round(this.shake / 2) : 0;
     this.shake *= 0.85;
     g.translate(0, TOP + jolt);
-    const left = (row + 1) * per - beat;
-    const more = row + 1 < rowsOf(score);
-    const turn = more && left < TURN ? 1 - left / TURN : 0;
     // The story moves on with every row.
     const scene = this.story.scenes[row]!;
     if (scene !== this.scene) {
@@ -219,17 +222,33 @@ export class Stage {
     }
   }
 
-  private page(g: CanvasRenderingContext2D, beat: number, row: number): void {
+  /** Before the start, looks further down the page, or back up. */
+  look(by: number): void {
+    this.peek = Math.max(0, Math.min(rowsOf(this.score) - 2, this.peek + by));
+  }
+
+  /** The line being played is on top, and the next below. A finished line scrolls away. */
+  private page(g: CanvasRenderingContext2D, beat: number, row: number, turn: number): void {
     const { score, reader } = this;
-    const per = rowBeats(score);
-    // The other half of the page always holds what comes next, like a turned page.
-    const settled = beat > row * per + 0.6 || row === 0;
-    const other = settled ? (row + 1 < rowsOf(score) ? row + 1 : row - 1) : row - 1;
-    for (const r of [row, other]) {
-      if (r < 0) continue;
-      const top = SHEET + (r % 2) * ROW_H;
+    if (beat >= 0) this.peek = 0;
+    this.shown += (this.peek - this.shown) * 0.25;
+    if (Math.abs(this.peek - this.shown) < 0.01) this.shown = this.peek;
+    const from = beat < 0 || this.shown > 0 ? this.shown : row + turn;
+    g.save();
+    g.beginPath();
+    g.rect(0, SHEET, W, ROW_H * 2);
+    g.clip();
+    for (let r = Math.floor(from); r <= Math.floor(from) + 2; r++) {
+      const top = SHEET + Math.round((r - from) * ROW_H);
       g.fillStyle = r === row ? PAPER : '#dccfb4';
       g.fillRect(0, top, W, ROW_H);
+      if (r === rowsOf(score))
+        drawText(g, 'Last line!', W / 2, top + 25, {
+          align: 'center',
+          color: '#a08c80',
+          shadow: null,
+        });
+      if (r >= rowsOf(score)) continue;
       if (r === row && beat > -0.5) {
         const x = beatX(score, Math.min(beat, score.beats), r);
         // It flashes on the beat, and carries the count: 1 2 3 4.
@@ -271,6 +290,7 @@ export class Stage {
         }
       }
     }
+    g.restore();
     g.fillStyle = '#2a1c3c';
     g.fillRect(0, SHEET + ROW_H * 2, W, 1);
   }
