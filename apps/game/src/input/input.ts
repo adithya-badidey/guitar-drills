@@ -10,9 +10,26 @@ export type GuitarState =
   | { readonly kind: 'blocked' }
   | { readonly kind: 'unsupported' };
 
+/**
+ * Puts a MIDI message's time on the page's clock. Firefox counts from when the computer
+ * started, so the gap between the clocks is learned: the smallest seen, as a message can
+ * only arrive late.
+ */
+export function pageClock(): (stamp: number, now: number) => number {
+  let gap: number | null = null;
+  return (stamp, now) => {
+    if (!stamp) return now;
+    if (Math.abs(now - stamp) < 1000) return stamp;
+    // Far from what was learned: one of the clocks stopped while the computer slept.
+    if (gap === null || now - stamp < gap || now - stamp - gap > 1000) gap = now - stamp;
+    return stamp + gap;
+  };
+}
+
 export class Guitar {
   state: GuitarState = { kind: 'waiting' };
   private asked = false;
+  private readonly clock = pageClock();
 
   readonly tracker: StringTracker;
 
@@ -39,7 +56,7 @@ export class Guitar {
         for (const input of access.inputs.values()) input.onmidimessage = null;
         for (const input of inputs) {
           input.onmidimessage = (e) => {
-            if (e.data) this.tracker.message(e.data, e.timeStamp || performance.now());
+            if (e.data) this.tracker.message(e.data, this.clock(e.timeStamp, performance.now()));
           };
         }
         this.state = inputs.length

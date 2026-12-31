@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pageClock } from './input';
 import { MIN_VELOCITY, placeOf, StringTracker, type Gesture } from './strings';
 
 type Raw = readonly [time: number, status: number, a: number, b: number];
@@ -141,5 +142,20 @@ describe('bends', () => {
       [0, 0xb0, 6, 12],
     ]);
     expect(tracker.bendRange).toBe(12);
+  });
+});
+
+describe('the clock of MIDI messages', () => {
+  it("is the page's, whatever the browser counts from", () => {
+    const chrome = pageClock();
+    expect([chrome(5000, 5003), chrome(0, 6000)]).toEqual([5000, 6000]);
+    const firefox = pageClock();
+    const boot = 1_484_000_000;
+    // The first arrives 9 ms late, the next 2: from then on, times are right to 2 ms.
+    expect(firefox(boot + 1000, 1009)).toBe(1009);
+    expect(firefox(boot + 2000, 2002)).toBe(2002);
+    expect(firefox(boot + 3000, 3040)).toBe(3002);
+    // An hour asleep, which only one clock counted.
+    expect(firefox(boot + 4000, 3_604_000)).toBe(3_604_000);
   });
 });
