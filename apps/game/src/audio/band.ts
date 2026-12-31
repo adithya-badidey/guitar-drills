@@ -1,15 +1,23 @@
 /**
- * The backing: scheduled a little ahead of the clock. The beat is always there, loud and
- * plain. The rest grows with your streak, so reading well is what builds the music.
+ * The band, scheduled a little ahead of the clock. The drums and chords are always there,
+ * and the beat is loud and plain. The others join one by one as you read well, each with
+ * a part written against your tune, and drop out one at a time when you miss.
  */
-import type { Score, Triad } from '../score/notation';
+import { chordAt, joins, type Part } from '../score/counterpoint';
+import type { Score } from '../score/notation';
 import type { Synth } from './synth';
 
 const AHEAD = 0.2;
 /** Beats further apart than this, in seconds, get a soft tick halfway. */
 const FAR = 0.75;
-const bassNote = (pc: number) => 28 + ((pc - 4 + 12) % 12);
-const keysNote = (pc: number) => 48 + ((pc + 12) % 12);
+export const keysNote = (pc: number) => 48 + ((pc + 12) % 12);
+
+/** Plays one note of a part. */
+export function playPart(synth: Synth, p: Part, at: number, spb: number): void {
+  if (p.who === 'bass') synth.bass(at, p.midi, p.beats * spb * 0.95);
+  else if (p.who === 'violin') synth.violin(at, p.midi, p.beats * spb * 0.96);
+  else synth.horn(at, p.midi, p.beats * spb * 0.94);
+}
 
 export class Band {
   /** in half beats (eighth notes) */
@@ -21,9 +29,11 @@ export class Band {
   constructor(
     private readonly synth: Synth,
     private readonly score: Score,
+    private readonly parts: readonly Part[],
     readonly spb: number,
     readonly zero: number,
-    private readonly streak: () => number,
+    /** how much of the band you've brought in */
+    private readonly support: () => number,
   ) {
     this.countIn = Band.countIn(score);
     this.next = -this.countIn * 2;
@@ -32,7 +42,7 @@ export class Band {
     return meter.bar === 3 && meter.pulse === 1.5 ? 6 : meter.bar;
   }
 
-  /** No more music, after a knockout. */
+  /** No more music, once the lights are out. */
   stop(): void {
     this.next = Infinity;
   }
@@ -41,15 +51,6 @@ export class Band {
     const until = this.synth.ctx.currentTime + AHEAD;
     while (this.next <= this.score.beats * 2 && this.zero + (this.next / 2) * this.spb < until)
       this.step(this.next++ / 2);
-  }
-
-  private chordAt(beat: number): Triad {
-    const { bar } = this.score.meter;
-    const n = Math.min(this.score.bars - 1, Math.floor(beat / bar));
-    const chords = this.score.chords[n]!;
-    return chords[
-      Math.min(chords.length - 1, Math.floor(((beat - n * bar) / bar) * chords.length))
-    ]!;
   }
 
   private step(beat: number): void {
@@ -63,46 +64,28 @@ export class Band {
       return;
     }
     const inBar = beat % bar;
-    const chord = this.chordAt(Math.min(beat, score.beats - 0.01));
+    const chord = chordAt(score, Math.min(beat, score.beats - 0.01));
     if (beat === score.beats) {
       synth.kick(at);
       synth.ride(at, 1.4);
-      synth.bass(at, bassNote(chord.root), 1.4);
       return;
     }
     const chords = score.chords[Math.floor(beat / bar)]!.length;
-    const change = inBar % (bar / chords) === 0;
     if (onPulse) {
       synth.click(at, inBar === 0);
       synth.kick(at, inBar === 0 ? 0.8 : 0.45);
     } else if (pulse * spb > FAR) synth.hat(at, 0.8);
-    if (change)
+    if (inBar % (bar / chords) === 0)
       for (const pc of [chord.root, chord.third, chord.fifth])
         synth.keys(at, keysNote(pc), (spb * bar) / chords, 0.9);
-    const streak = this.streak();
-    if (streak >= 4) {
-      if (change) synth.bass(at, bassNote(chord.root), spb * pulse * 0.9);
-      else if (bar === 4 ? inBar === 2 : pulse === 1.5 && inBar === 1.5)
-        synth.bass(at, bassNote(chord.fifth), spb * pulse * 0.9);
-      else if (bar === 4 && inBar === 3.5) synth.bass(at, bassNote(chord.root), spb * 0.4);
-    }
-    if (streak >= 8) {
+    const support = this.support();
+    for (const p of this.parts)
+      if (Math.abs(p.beat - beat) < 0.01 && support >= joins(p.who)) playPart(synth, p, at, spb);
+    if (support >= joins('violin')) {
       const back =
         bar === 4 ? inBar % 2 === 1 : pulse === 1.5 ? inBar === 1.5 : inBar > 0 && onPulse;
       if (back) synth.brush(at, bar === 3 && pulse === 1 ? 0.7 : 1.3);
     }
-    if (streak >= 16) {
-      if (!onPulse && pulse * spb <= FAR) synth.hat(at, 0.5);
-      const notes = [chord.root, chord.fifth, chord.third, chord.fifth];
-      synth.tone({
-        at,
-        midi: keysNote(notes[Math.round(inBar * 2) % 4]!) + 24,
-        length: spb * 0.4,
-        gain: 0.022,
-        wave: 'square',
-        cutoff: 2400,
-        echo: 0.4,
-      });
-    }
+    if (support >= joins('horn') && !onPulse && pulse * spb <= FAR) synth.hat(at, 0.5);
   }
 }

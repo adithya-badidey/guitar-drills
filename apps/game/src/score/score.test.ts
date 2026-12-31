@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { agrees, arrange, joins, tuneAt } from './counterpoint';
 import { freshPage } from './fresh';
 import { LEVELS, songPage } from './levels';
 import { homeOf, parsePitch, parseScore, type ScoreText } from './notation';
@@ -139,7 +140,7 @@ describe('reading in time', () => {
     expect(r.play(m('C5'), 5.05)).toBeNull();
     expect(r.strays).toEqual([]);
   });
-  it('takes health for a miss, gives some back for a hit, and knocks you out at none', () => {
+  it('takes health for a miss, gives some back for a hit, and puts the lights out at none', () => {
     const r = new Reader(page, 1, false);
     r.advance(0.5);
     expect(r.hp).toBe(88);
@@ -281,20 +282,84 @@ describe('the story', () => {
       expect(new Set(tellStory(page, page.bars / 2, true).scenes)).toEqual(new Set(['boss']));
       const rows = page.bars / 2;
       for (let i = 0; i < 20; i++) {
-        const { scenes, stunts } = tellStory(page, rows, false);
-        told.add(JSON.stringify([scenes, stunts]));
-        expect([scenes.length, stunts.length]).toEqual([rows, page.notes.length]);
-        expect(scenes[0]).toBe('foot');
+        const { scenes, moves } = tellStory(page, rows, false);
+        told.add(JSON.stringify([scenes, moves]));
+        expect([scenes.length, moves.length]).toEqual([rows, page.notes.length]);
+        expect(scenes[0]).toBe('street');
         expect(scenes).not.toContain('boss');
         scenes.forEach((s, r) => expect(s).not.toBe(scenes[r - 1]));
-        stunts.forEach((s, n) => {
-          expect(s).not.toBe(stunts[n - 1]);
-          if (page.notes[n]!.beats >= 3) expect(['stomp', 'barrage']).toContain(s);
-          else expect(s).not.toBe('stomp');
+        moves.forEach((s, n) => {
+          expect(s).not.toBe(moves[n - 1]);
+          if (page.notes[n]!.beats >= 3) expect(['windmill', 'solo']).toContain(s);
+          else expect(s).not.toBe('windmill');
         });
       }
     }
     expect(told.size).toBe(LEVELS.length * 20);
+  });
+});
+
+describe("the band's parts", () => {
+  const pages = LEVELS.flatMap((l) => [songPage(l, 0), songPage(l, 1), freshPage(l, () => 0.5)]);
+  it('go with the tune, never copying it or following it in fifths or octaves', () => {
+    let strong = 0;
+    let agreed = 0;
+    let steps = 0;
+    let moves = 0;
+    for (const page of pages) {
+      const violin = arrange(page).filter((p) => p.who === 'violin');
+      violin.forEach((p, i) => {
+        const tune = tuneAt(page, p.beat);
+        expect(p.midi).not.toBe(tune);
+        const last = violin[i - 1];
+        if (last && last.midi !== p.midi) {
+          moves++;
+          if (Math.abs(last.midi - p.midi) <= 4) steps++;
+        }
+        if (tune === null) return;
+        if (p.beat % page.meter.bar === 0) {
+          strong++;
+          if (agrees(p.midi, tune)) agreed++;
+        }
+        const was = last ? tuneAt(page, last.beat) : null;
+        if (!last || was === null || was === tune || last.midi === p.midi) return;
+        const [a, b] = [(last.midi - was + 120) % 12, (p.midi - tune + 120) % 12];
+        const together = Math.sign(p.midi - last.midi) === Math.sign(tune - was);
+        expect(together && a === b && (a === 0 || a === 7)).toBe(false);
+      });
+    }
+    expect(agreed / strong).toBeGreaterThan(0.9);
+    expect(steps / moves).toBeGreaterThan(0.7);
+  });
+  it('fill every bar exactly, in range, and are new each time', () => {
+    for (const page of pages) {
+      const parts = arrange(page);
+      for (const [who, low, high] of [
+        ['bass', 26, 42],
+        ['violin', 64, 90],
+        ['horn', 55, 69],
+      ] as const) {
+        const mine = parts.filter((p) => p.who === who);
+        let at = 0;
+        for (const p of mine) {
+          expect(p.beat).toBeCloseTo(at);
+          expect(p.midi).toBeGreaterThanOrEqual(low);
+          expect(p.midi).toBeLessThanOrEqual(high);
+          at += p.beats;
+        }
+        expect(at).toBeCloseTo(page.beats);
+      }
+    }
+    const tune = () => JSON.stringify(arrange(pages[0]!));
+    expect(tune()).not.toBe(tune());
+  });
+  it('join as you read well, and leave one at a time', () => {
+    const r = new Reader(parseScore(text(Array(6).fill('C5q D5q E5q F5q').join(' | '))), 1, false);
+    for (const n of r.page.notes.slice(0, 12)) r.play(n.pitches[0]!.midi, n.beat);
+    expect(r.support).toBe(joins('horn'));
+    r.advance(12.5);
+    expect(r.support).toBeGreaterThanOrEqual(joins('violin'));
+    expect(r.support).toBeLessThan(joins('horn'));
   });
 });
 

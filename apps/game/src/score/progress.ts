@@ -81,7 +81,7 @@ export interface Outcome {
   readonly percent: number;
   readonly score: number;
   readonly stage: StageName;
-  /** knocked out before the end */
+  /** the lights went out before the end */
   readonly down: boolean;
   /** which boss, if it was one */
   readonly boss: number | null;
@@ -126,11 +126,11 @@ export function nextStep(
       case 'walk':
         return { stage: 'run', label: 'Run: new music, at full speed' };
       case 'run':
-        return { stage: 'boss', label: 'Face the final boss' };
+        return { stage: 'boss', label: 'Now the final boss' };
       case 'boss':
         return r.next
           ? { stage: null, label: `Next level: ${r.next}` }
-          : { stage: 'boss', label: 'Face another boss' };
+          : { stage: 'boss', label: 'Charm another boss' };
     }
   if (stage === 'slow') return { stage, label: 'Try another slow one' };
   if (!r.down && r.percent >= 60) return { stage, label: `Again: aim for ${PASS[stage]}%` };

@@ -1,4 +1,4 @@
-import { Band } from './audio/band';
+import { Band, keysNote, playPart } from './audio/band';
 import { KNOBS, presetOf, PRESETS, randomPatch, readPatch, WAVES, type Patch } from './audio/patch';
 import { Synth, type LeadVoice } from './audio/synth';
 import { drawText } from './gfx/font';
@@ -8,9 +8,10 @@ import { BOSS_LIST, Stage, type StageText } from './gfx/stage';
 import { drawPostcard, drawWorld, FLOOR, H, W, WORLD_H } from './gfx/world';
 import { Guitar, keyNote } from './input/input';
 import { CONNECTED, type Gesture, type Move, type Pick } from './input/strings';
+import { arrange, chordAt, joins, type Part } from './score/counterpoint';
 import { freshPage } from './score/fresh';
 import { LEVELS, songPage, type Level } from './score/levels';
-import { homeOf, parsePitch, placeText, type Pitch, type Score } from './score/notation';
+import { homeOf, parsePitch, placeText, type Note, type Pitch, type Score } from './score/notation';
 import {
   BOSSES,
   cleared,
@@ -62,6 +63,8 @@ const settings = {
   patch: readPatch(undefined),
   /** how loud the game's effects are, 0 to 10 */
   effects: 7,
+  /** how loud the band is, 0 to 10; the click stays */
+  band: 7,
   progress: newProgress(),
   /** the level last chosen */
   at: 0,
@@ -73,6 +76,7 @@ try {
   Object.assign(settings, saved);
   settings.patch = readPatch(settings.patch);
   if (!(settings.effects >= 0 && settings.effects <= 10)) settings.effects = 7;
+  if (!(settings.band >= 0 && settings.band <= 10)) settings.band = 7;
   settings.progress = { ...newProgress(), ...settings.progress };
   if (!LEVELS[settings.at]) settings.at = 0;
 } catch {
@@ -99,6 +103,7 @@ function wake(): Synth {
     synth = new Synth();
     synth.setPatch(settings.patch);
     synth.setEffects(settings.effects);
+    synth.setBand(settings.band);
   }
   if (synth.ctx.state !== 'running' && !(screen.name === 'play' && screen.paused))
     void synth.ctx.resume();
@@ -121,6 +126,8 @@ interface Play {
   boss: number | null;
   choice: Choice;
   reader: Reader;
+  /** what the band plays around the tune */
+  parts: readonly Part[];
   stage: Stage;
   /** seconds to a quarter note */
   spb: number;
@@ -134,7 +141,7 @@ interface Play {
   last: number;
   line: string;
   paused: boolean;
-  /** when you were knocked out, by the audio clock */
+  /** when the lights went out, by the audio clock */
   downAt: number | null;
   /** how far Listen has played */
   heard: number;
@@ -146,7 +153,7 @@ interface Results {
   boss: number | null;
   reader: Reader;
   percent: number;
-  /** knocked out before the end */
+  /** the lights went out before the end */
   down: boolean;
   /** this section's bosses beaten so far, and whether this one is new */
   stars: number;
@@ -203,6 +210,7 @@ function open(level: Level, choice: Choice): void {
     boss,
     choice,
     reader,
+    parts: arrange(score),
     stage: new Stage(level, score, reader, boss, PASS[stage], (name, size) =>
       synth?.fx(name, size),
     ),
@@ -226,8 +234,8 @@ function begin(s: Play): void {
   if (s.choice === 'slow') s.pos = 0;
   else {
     const zero = ctx.currentTime + 0.25 + Band.countIn(s.score) * s.spb;
-    s.band = new Band(synth!, s.score, s.spb, zero, () =>
-      s.choice === 'listen' ? 16 : s.reader.streak,
+    s.band = new Band(synth!, s.score, s.parts, s.spb, zero, () =>
+      s.choice === 'listen' ? 16 : s.reader.support,
     );
   }
 }
@@ -297,8 +305,20 @@ const controls: readonly Control[] = [
     turn: (by) => {
       settings.effects = clamp(settings.effects + by, 0, 10);
       synth?.setEffects(settings.effects);
-      synth?.fx('shot');
-      synth?.fx('boom');
+      synth?.fx('clap', 4);
+    },
+  },
+  {
+    label: 'Band',
+    text: () => String(settings.band),
+    level: () => settings.band,
+    turn: (by) => {
+      settings.band = clamp(settings.band + by, 0, 10);
+      if (!synth) return;
+      synth.setBand(settings.band);
+      synth.bass(synth.ctx.currentTime, 36, 0.8);
+      synth.violin(synth.ctx.currentTime, 76, 0.8);
+      synth.horn(synth.ctx.currentTime, 64, 0.8);
     },
   },
   {
@@ -340,7 +360,7 @@ const HOLD_BAR = 4;
 
 const MENU: readonly (readonly [string, () => void])[] = [
   ['Notebook', () => void (screen = { name: 'notebook', at: 9 })],
-  ['Sound', () => void (screen = { name: 'synth', row: 2 })],
+  ['Sound', () => void (screen = { name: 'synth', row: 3 })],
   ['Check', () => void (screen = { name: 'check', pick: null, now: null, seen: '' })],
   ['Timing', timing],
 ];
@@ -350,7 +370,7 @@ const STAGE_TEXT: Record<Choice, readonly [name: string, what: string, goal: str
   slow: ['Slow', 'New music. It waits for you.', 'Read 60% first time to clear it.'],
   walk: ['Walk', 'New music, with the band at 70%.', 'Read 80% to clear it.'],
   run: ['Run', 'New music, at full speed.', 'Read 80% to clear it.'],
-  boss: ['Boss', 'One of three, each with its song.', 'Read 80% to win its star.'],
+  boss: ['Boss', 'Three guests who refuse to dance.', 'Play one their song. 80% wins them.'],
   listen: ['Listen', 'Hear new music, and follow it.', 'Nothing to clear.'],
 };
 const following = (l: Level): Level | null => LEVELS[LEVELS.indexOf(l) + 1] ?? null;
@@ -554,7 +574,7 @@ function take(s: Play, midi: number, heard: number): Heard | null {
     for (const p of h.note.pitches) remember(settings.progress, p.midi, clean);
     s.line = '';
     s.since = now;
-    if (s.choice === 'slow') chord(s, h.note.beat, now);
+    if (s.choice === 'slow') answer(s, h.note, now);
   } else if (h.kind === 'part') s.line = 'And the other one';
   else if (s.choice === 'slow') {
     synth!.fx('wrong');
@@ -565,15 +585,21 @@ function take(s: Play, midi: number, heard: number): Heard | null {
   }
   return h;
 }
-/** Walking has no band, so each new chord sounds with your note. */
-function chord(s: Play, beat: number, at: number): void {
+/** With no clock the band can't play along, so it answers each note with what belongs there. */
+function answer(s: Play, n: Note, at: number): void {
   const { bar } = s.score.meter;
-  const chords = s.score.chords[Math.floor(beat / bar)]!;
-  const part = ((beat % bar) / bar) * chords.length;
-  if (!Number.isInteger(part)) return;
-  const c = chords[part]!;
-  synth!.bass(at, 28 + ((c.root + 8) % 12), 1.2);
-  for (const pc of [c.root, c.third, c.fifth]) synth!.keys(at, 48 + pc, 1.6, 0.8);
+  const step = bar / s.score.chords[Math.floor(n.beat / bar)]!.length;
+  if (Number.isInteger((n.beat % bar) / step)) {
+    const c = chordAt(s.score, n.beat);
+    for (const pc of [c.root, c.third, c.fifth]) synth!.keys(at, keysNote(pc), 1.6, 0.8);
+  }
+  for (const p of s.parts)
+    if (
+      p.beat >= n.beat - 0.01 &&
+      p.beat < n.beat + n.beats - 0.01 &&
+      s.reader.support >= joins(p.who)
+    )
+      playPart(synth!, p, at + (p.beat - n.beat) * s.spb, s.spb);
 }
 function help(s: Play): void {
   const n = s.score.notes[s.reader.cursor];
@@ -703,7 +729,7 @@ canvas.addEventListener('pointerdown', (e) => {
       return;
     }
     case 'synth': {
-      if (y > 188) return back();
+      if (y > 190) return back();
       const i = Math.floor((y - KNOB_Y + 1) / KNOB_H);
       const c = controls[i];
       if (!c) return;
@@ -760,7 +786,7 @@ function stars(n: number, x: number, y: number): void {
 function drawMap(row: number): void {
   g.fillStyle = '#181028';
   g.fillRect(0, 0, W, H);
-  drawText(g, 'Staff Sergeant', 6, 4, { scale: 2, color: '#f08050', shadow: '#58203c' });
+  drawText(g, 'Footnotes', 6, 4, { scale: 2, color: '#f08050', shadow: '#58203c' });
   const total = LEVELS.reduce((a, l) => a + levelOf(settings.progress, l.id).beaten.length, 0);
   drawText(g, `★${total}/${LEVELS.length * BOSSES}`, W - 6, 8, { ...gold, align: 'right' });
   LEVELS.forEach((l, i) => {
@@ -891,7 +917,10 @@ const RESULT_STEP = 10;
 function drawResults(s: Results): void {
   s.frame++;
   const won = cleared(s);
-  if (s.frame === 1 && won) synth?.fx('clear');
+  if (s.frame === 1 && won) {
+    synth?.fx('clear');
+    synth?.fx('ovation');
+  }
   if (s.frame === 75 && s.fresh) synth?.fx('star');
   const { reader } = s;
   g.fillStyle = '#181028';
@@ -901,14 +930,14 @@ function drawResults(s: Results): void {
   drawText(
     g,
     s.down
-      ? 'Knocked out'
+      ? 'Lights out'
       : s.boss !== null
         ? won
-          ? 'Boss beaten!'
-          : 'It got away!'
+          ? 'They danced!'
+          : 'Not charmed yet'
         : won
-          ? 'Mission complete'
-          : 'Ink holds on',
+          ? 'Bravo!'
+          : 'Nearly there',
     W / 2,
     6,
     {
@@ -1143,8 +1172,8 @@ function drawSynth(row: number): void {
       drawText(g, c.text(), 230, y, { align: 'right', shadow: null });
     } else drawText(g, `< ${c.text()} >`, BAR_X, y, { color: '#f8f8f0', shadow: null });
   });
-  drawText(g, 'Play! Arrows: change  R: random', W / 2, 189, { align: 'center', shadow: null });
-  drawText(g, 'Enter to go back', W / 2, 201, { ...dim, align: 'center' });
+  drawText(g, 'Play! Arrows: change  R: random', W / 2, 192, { align: 'center', shadow: null });
+  drawText(g, 'Enter to go back', W / 2, 202, { ...dim, align: 'center' });
 }
 function drawTiming(s: Extract<Screen, { name: 'timing' }>): void {
   panel('Timing');
@@ -1257,14 +1286,14 @@ function drawPlay(s: Play): void {
     if (s.boss !== null && flip < 160) text.line ??= `Song: ${s.level.songs[s.boss]!.name}`;
     text.line ??= flip >= 320 ? 'Up / Down: see the rest' : 'Then play the first note';
   } else if (s.downAt !== null) {
-    text.shout = 'Knocked out!';
+    text.shout = 'Lights out!';
     over = now - s.downAt > 2.2;
   } else if (s.band) {
     s.pos = (now - synth!.latency - s.band.zero) / s.band.spb;
     if (s.choice === 'listen') perform(s, s.pos);
     else settle(s);
     for (const n of s.reader.advance(s.pos)) {
-      s.stage.miss(n);
+      s.stage.miss();
       for (const p of n.pitches) remember(settings.progress, p.midi, false);
     }
     for (const { note, hold } of s.reader.holds(s.pos)) s.stage.held(hold, note.beats);
@@ -1289,7 +1318,7 @@ function drawPlay(s: Play): void {
   }
   s.last = now;
   if (s.paused) Object.assign(text, { shout: 'Paused', line: 'Enter: go on   Esc: stop' });
-  else if (s.pos >= s.score.beats) text.shout = 'All clear!';
+  else if (s.pos >= s.score.beats) text.shout = 'Bravo!';
   if (s.choice === 'listen') text.line ??= 'Listening: follow the page';
   s.stage.draw(g, s.pos, text);
   if (!over) return;

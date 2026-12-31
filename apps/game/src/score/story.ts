@@ -1,22 +1,22 @@
 /**
  * What happens while you read. The page says when; this decides what, afresh every time:
- * a scene for each row of music, and a move for each note.
+ * a scene for each row of music, and a dance move for each note.
  */
 import type { Score } from './notation';
 
-export type Scene = 'foot' | 'cart' | 'chase' | 'boss';
-export type Stunt = 'flip' | 'slide' | 'swing' | 'roll' | 'dash' | 'spin' | 'stomp' | 'barrage';
+export type Scene = 'street' | 'float' | 'hush' | 'boss';
+export type Move = 'flip' | 'slide' | 'kick' | 'shimmy' | 'glide' | 'twirl' | 'windmill' | 'solo';
 
 export interface Story {
   readonly scenes: readonly Scene[];
   /** one for each note */
-  readonly stunts: readonly Stunt[];
+  readonly moves: readonly Move[];
 }
 
-const QUICK: readonly Stunt[] = ['roll', 'dash', 'swing'];
-const USUAL: readonly Stunt[] = [...QUICK, 'flip', 'slide', 'spin'];
+const QUICK: readonly Move[] = ['shimmy', 'glide', 'kick'];
+const USUAL: readonly Move[] = [...QUICK, 'flip', 'slide', 'twirl'];
 /** Long notes need something that lasts. */
-const LONG: readonly Stunt[] = ['stomp', 'barrage'];
+const LONG: readonly Move[] = ['windmill', 'solo'];
 
 /** A boss stays for the whole song; practice moves from scene to scene. */
 export function tellStory(
@@ -32,13 +32,13 @@ export function tellStory(
   const scenes: Scene[] = [];
   for (let r = 0; r < rows; r++)
     scenes.push(
-      boss ? 'boss' : r === 0 ? 'foot' : pick<Scene>(['foot', 'cart', 'chase'], scenes[r - 1]),
+      boss ? 'boss' : r === 0 ? 'street' : pick<Scene>(['street', 'float', 'hush'], scenes[r - 1]),
     );
-  let last: Stunt | undefined;
-  const stunts = page.notes.map(({ beats }) => {
-    const moves =
-      beats >= 3 ? LONG : beats >= 2 ? [...USUAL, 'barrage' as const] : beats < 1 ? QUICK : USUAL;
-    return (last = pick(moves, last));
+  let last: Move | undefined;
+  const moves = page.notes.map(({ beats }) => {
+    const list =
+      beats >= 3 ? LONG : beats >= 2 ? [...USUAL, 'solo' as const] : beats < 1 ? QUICK : USUAL;
+    return (last = pick(list, last));
   });
-  return { scenes, stunts };
+  return { scenes, moves };
 }
