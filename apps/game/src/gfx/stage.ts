@@ -335,23 +335,31 @@ export class Stage {
     g.fillRect(0, SHEET + ROW_H * 2, W, 1);
   }
 
-  /** How long each note rang, over how long it's written. Shown once played, never before. */
+  /**
+   * How long each note rang, over how long it's written. Shown once played, never before.
+   * It never runs on past the note's own length, or over the bar line at the end of it.
+   */
   private tails(g: CanvasRenderingContext2D, row: number, top: number, beat: number): void {
     const { score, reader } = this;
-    const last = (row + 1) * rowBeats(score) - 0.05;
+    const { bar } = score.meter;
+    const rowEnd = (row + 1) * rowBeats(score);
     for (const n of score.notes) {
       const t = reader.tries[n.index]!;
       if (this.rowAt(n.beat) !== row || t.from === null || reader.waits || n.beats < 1) continue;
       const hold = reader.hold(n, beat);
       const x = beatX(score, n.beat, row) + 5;
-      const to = (at: number) => Math.max(0, beatX(score, Math.min(at, last), row) - x);
+      const end = n.beat + n.beats;
+      const atBar = Math.abs(end / bar - Math.round(end / bar)) < 1e-6;
+      const stop = end >= rowEnd - 1e-6 ? 247 : beatX(score, end, row) - (atBar ? 14 : 6);
+      const full = Math.max(0, stop - x);
+      const rang = (Math.min(t.until ?? beat, beat) - n.beat) / Math.min(n.beats, rowEnd - n.beat);
       for (const p of n.pitches) {
         const y = top + ROW_BASE - p.step * STEP - 1;
         g.fillStyle = '#c4b494';
-        g.fillRect(x, y, Math.max(0, to(n.beat + n.beats) - 6), 3);
+        g.fillRect(x, y, full, 3);
         g.fillStyle =
           hold === 'short' ? '#e89030' : hold === 'over' ? '#d83838' : hold ? '#68b858' : '#88a8c8';
-        g.fillRect(x, y, to(Math.min(t.until ?? beat, beat)), 3);
+        g.fillRect(x, y, Math.round(full * Math.max(0, Math.min(1, rang))), 3);
       }
     }
   }
