@@ -202,7 +202,7 @@ function open(level: Level, choice: Choice): void {
     boss === null ? freshPage(level, (m) => need(settings.progress, m)) : songPage(level, boss);
   const stage = choice === 'listen' ? 'run' : choice;
   const spb = 60 / (score.tempo * RATE[stage]) / score.meter.pulse;
-  const reader = new Reader(score, spb, choice === 'slow', settings.follows);
+  const reader = new Reader(score, spb, choice === 'slow', settings.follows ?? 60);
   screen = {
     name: 'play',
     level,
@@ -290,6 +290,10 @@ function change(by: Partial<Patch>): void {
   settings.patch = { ...settings.patch, ...by };
   synth?.setPatch(settings.patch);
 }
+function turnBand(by: number): void {
+  settings.band = clamp(settings.band + by, 0, 10);
+  synth?.setBand(settings.band);
+}
 const controls: readonly Control[] = [
   {
     label: 'Guitar in game',
@@ -311,9 +315,9 @@ const controls: readonly Control[] = [
     text: () => String(settings.band),
     level: () => settings.band,
     turn: (by) => {
-      settings.band = clamp(settings.band + by, 0, 10);
+      turnBand(by);
       if (!synth) return;
-      synth.setBand(settings.band);
+      synth.kick(synth.ctx.currentTime);
       synth.bass(synth.ctx.currentTime, 36, 0.8);
       synth.violin(synth.ctx.currentTime, 76, 0.8);
       synth.horn(synth.ctx.currentTime, 64, 0.8);
@@ -405,8 +409,9 @@ const NOTEBOOK: readonly Pitch[] = Array.from({ length: 18 }, (_, i) =>
 /** The note each string is on, while it may still slide or bend. */
 interface Live {
   midi: number;
-  /** when it reached this pitch, by the audio clock */
+  /** when it reached this pitch, by the audio clock, and in performance time */
   at: number;
+  began: number;
   settled: boolean;
   string: number | null;
   voice: LeadVoice | null;
@@ -469,6 +474,7 @@ function onGesture(e: Gesture): void {
       Object.assign(l, {
         midi: Math.round(e.midi),
         at: now,
+        began: e.time,
         settled: false,
         read: null,
         ended: null,
@@ -500,6 +506,7 @@ function onGesture(e: Gesture): void {
   live.set(e.id, {
     midi: Math.round(e.midi),
     at: now,
+    began: e.time,
     settled: true,
     string: e.string,
     voice,
@@ -646,6 +653,13 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (screen.name === 'play' && !screen.started && down) return screen.stage.look(down);
+  if (screen.name === 'play' && across) {
+    turnBand(across);
+    screen.stage.volume(settings.band);
+    // Paused, the picture is still: draw it once more.
+    stillShown = false;
+    return save();
+  }
   if (screen.name === 'notebook' && (across || down)) {
     screen.at = clamp(screen.at + across + down * 9, 0, NOTEBOOK.length - 1);
     s.lead(s.ctx.currentTime, NOTEBOOK[screen.at]!.midi, 70).release(0.3);
@@ -978,10 +992,12 @@ function drawResults(s: Results): void {
   const [worst] = held
     .filter((h) => h.right < h.of)
     .sort((a, b) => a.right / a.of - b.right / b.of || b.of - a.of);
-  const advice = worst
-    ? `${LENGTHS[worst.beats] ?? 'Long notes'}: held ${worst.right} of ${worst.of}`
-    : settings.follows === null && !reader.waits
-      ? 'To check your holds, run Timing'
+  // Most holds failing, on a pickup that was never tested, may be the pickup.
+  const doubt = settings.follows === null && worst && worst.right < worst.of / 2;
+  const advice = doubt
+    ? 'Held them all? Test it in Timing'
+    : worst
+      ? `${LENGTHS[worst.beats] ?? 'Long notes'}: held ${worst.right} of ${worst.of}`
       : '';
   if (s.boss === null) drawText(g, advice, W / 2, 75, { align: 'center', lower: true });
   g.fillStyle = '#181028';
@@ -1088,8 +1104,8 @@ function drawCheck(s: Extract<Screen, { name: 'check' }>): void {
   const last = s.now;
   panel('Check');
   drawText(g, guitarLine(), W / 2, 46, { align: 'center', shadow: null });
-  drawText(g, last ? NAMES[Math.round(last.midi) % 12]! : '?', W / 2, 60, {
-    scale: 5,
+  drawText(g, last ? NAMES[Math.round(last.midi) % 12]! : '?', W / 2, 56, {
+    scale: 4,
     align: 'center',
     color: '#f08050',
     shadow: null,
@@ -1100,11 +1116,31 @@ function drawCheck(s: Extract<Screen, { name: 'check' }>): void {
     : s.pick?.from === 'keys'
       ? 'Computer keyboard'
       : '';
-  drawText(g, where, W / 2, 101, { align: 'center', shadow: null });
-  drawText(g, s.seen, W / 2, 114, { align: 'center', color: '#f8d848', shadow: null });
+  drawText(g, where, W / 2, 87, { align: 'center', shadow: null });
+  drawText(g, s.seen, W / 2, 97, { align: 'center', color: '#f8d848', shadow: null });
+  // How long the last note has rung, as the pickup tells it: four seconds across.
+  const l = last ? [...live.values()].at(-1) : undefined;
+  const rings = l?.ended === null;
+  const secs = l ? Math.max(0, ((l.ended ?? performance.now()) - l.began) / 1000) : 0;
+  g.fillStyle = '#382c54';
+  g.fillRect(36, 118, 184, 8);
+  g.fillStyle = rings ? '#90f070' : '#58a058';
+  g.fillRect(36, 118, Math.round(Math.min(4, secs) * 46), 8);
+  for (let k = 1; k < 4; k++) {
+    g.fillStyle = '#181028';
+    g.fillRect(36 + k * 46, 118, 1, 8);
+  }
+  drawText(
+    g,
+    l ? `${rings ? 'Ringing' : 'Held'} ${secs.toFixed(1)} seconds` : 'Hold a note to time it',
+    W / 2,
+    108,
+    { align: 'center', shadow: null, color: rings ? '#90f070' : '#c8c0d8' },
+  );
+  const sounding = new Set([...live.values()].filter((x) => x.ended === null).map((x) => x.string));
   // A little neck: string 1 on top, as you see it in tab.
   for (let i = 0; i < 6; i++) {
-    g.fillStyle = last?.string === i + 1 ? '#f8d848' : '#685878';
+    g.fillStyle = sounding.has(i + 1) ? '#90f070' : '#685878';
     g.fillRect(36, 130 + i * 8, 184, 1);
   }
   for (let f = 0; f <= 22; f++) {
@@ -1277,10 +1313,15 @@ function drawPlay(s: Play): void {
   let over = false;
   if (!s.started) {
     s.pos = -1;
-    const flip = frame % 480;
+    const flip = frame % 560;
     text.shout = s.boss === null ? 'Look it over' : `${BOSS_LIST[s.boss]!.name}!`;
     if (s.boss !== null && flip < 160) text.line ??= `Song: ${s.level.songs[s.boss]!.name}`;
-    text.line ??= flip >= 320 ? 'Up / Down: see the rest' : 'Then play the first note';
+    text.line ??=
+      flip >= 400
+        ? 'Left / Right: band volume'
+        : flip >= 320
+          ? 'Up / Down: see the rest'
+          : 'Then play the first note';
   } else if (s.downAt !== null) {
     text.shout = 'Lights out!';
     over = now - s.downAt > 2.2;
@@ -1313,7 +1354,8 @@ function drawPlay(s: Play): void {
     over = s.pos >= s.score.beats && now - s.since > 1.2;
   }
   s.last = now;
-  if (s.paused) Object.assign(text, { shout: 'Paused', line: 'Enter: go on   Esc: stop' });
+  if (s.paused)
+    Object.assign(text, { shout: 'Paused', line: `Enter: go on   < Band ${settings.band} >` });
   else if (s.pos >= s.score.beats)
     text.shout = s.boss !== null && s.reader.percent < PASS.boss ? 'He walks off' : 'Bravo!';
   if (s.choice === 'listen') text.line ??= 'Listening: follow the page';

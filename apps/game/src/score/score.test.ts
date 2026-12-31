@@ -233,6 +233,28 @@ describe('reading in time', () => {
     expect([hold(null, 1, 2), hold(0, 1, 2)]).toEqual([null, null]);
     expect([hold(60, null, 1), hold(60, 1, 1.1)]).toEqual(['ringing', 'ringing']);
   });
+  it('gives full marks only for notes held to 80% of their length', () => {
+    const long = parseScore(text('C5h D5h | E5q E5q F5h'));
+    const marks = (share: number, follows = 60) => {
+      const r = new Reader(long, 1, false, follows);
+      for (const n of long.notes) {
+        r.play(n.pitches[0]!.midi, n.beat);
+        r.release(n.index, n.beat + n.beats * share);
+        r.holds(n.beat + n.beats);
+      }
+      return r.percent;
+    };
+    expect([marks(0.8), marks(0.75), marks(0.2)]).toEqual([100, 50, 50]);
+    // Off when the pickup can't follow a note.
+    expect(marks(0.2, 0)).toBe(100);
+    // A late start isn't counted against the hold.
+    const r = new Reader(long, 1, false, 60);
+    r.play(m('C5'), 0.2);
+    expect(r.percent).toBe(10);
+    expect(r.hold(long.notes[0]!, 1.7)).toBe('full');
+    r.holds(1.7);
+    expect(r.percent).toBe(20);
+  });
   it('needs every note of a chord', () => {
     const r = new Reader(page, 1, false);
     expect(r.play(m('E4'), 6)).toMatchObject({ kind: 'part' });

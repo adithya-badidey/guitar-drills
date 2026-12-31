@@ -19,7 +19,7 @@ npm run dev
 
 Open http://localhost:5180 in Chrome or Firefox and allow MIDI. Made for a Fishman TriplePlay, which sends each string on its own channel. Without a guitar, the keys A to K are a piano (W, E, T, Y and U are the sharps); Z and X move it down and up an octave.
 
-Run **Timing** once, so the game allows for the pickup's delay, and then its hold test, which finds how long the pickup can follow a ringing note. After that, quarter notes and longer are checked for how long you hold them: a tail on the page shows it, holding well earns points, and letting go early costs nothing. _Slow_ has no beat to hold against, so it doesn't check. **Sound** is a synth for your guitar, with presets and knobs, and sets how loud the band and the effects are.
+Quarter notes and longer are worth half when you hit them and the rest once you've held them for 80% of their length; a tail on the page shows how it's going. _Slow_ has no beat to hold against, so it doesn't check. Run **Timing** once, so the game allows for the pickup's delay, and then its hold test, which finds how long the pickup can follow a ringing note, so you're never asked for more. **Check** shows what the pickup hears, with how long each note rings. Left and Right change the band's volume while you play; the click stays. **Sound** is a synth for your guitar, with presets and knobs, and sets how loud the band and the effects are.
 
 ## Code
 

@@ -440,26 +440,36 @@ export class Synth {
     });
     this.noise(at, 0.025, strong ? 0.22 : 0.15, 'highpass', 4000);
   }
+  /** The drums are part of the band, so they go through its volume; the click doesn't. */
+  private drums(play: () => void): void {
+    this.into = this.players;
+    play();
+    this.into = this.dry;
+  }
   kick(at: number, v = 1): void {
-    this.tone({
-      at,
-      midi: 50,
-      glideTo: 26,
-      length: 0.2,
-      gain: 0.55 * v,
-      wave: 'sine',
-      attack: 0.002,
-    });
+    this.drums(() =>
+      this.tone({
+        at,
+        midi: 50,
+        glideTo: 26,
+        length: 0.2,
+        gain: 0.55 * v,
+        wave: 'sine',
+        attack: 0.002,
+      }),
+    );
   }
   hat(at: number, v = 1): void {
-    this.noise(at, 0.05, 0.1 * v, 'highpass', 7000);
+    this.drums(() => this.noise(at, 0.05, 0.1 * v, 'highpass', 7000));
   }
   ride(at: number, v = 1): void {
-    this.noise(at, 0.32, 0.07 * v, 'bandpass', 7200, 0.1);
-    this.tone({ at, midi: 101, length: 0.12, gain: 0.008 * v, wave: 'square' });
+    this.drums(() => {
+      this.noise(at, 0.32, 0.07 * v, 'bandpass', 7200, 0.1);
+      this.tone({ at, midi: 101, length: 0.12, gain: 0.008 * v, wave: 'square' });
+    });
   }
   brush(at: number, v = 1): void {
-    this.noise(at, 0.13, 0.13 * v, 'bandpass', 2200, 0.25);
+    this.drums(() => this.noise(at, 0.13, 0.13 * v, 'bandpass', 2200, 0.25));
   }
   bass(at: number, midi: number, length: number): void {
     this.into = this.players;

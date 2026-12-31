@@ -160,6 +160,10 @@ export class Stage {
     else if (hold === 'over') this.cheer('Stop it for the rest');
     else if (beats >= 2) this.cheer('Held!');
   }
+  /** Says how loud the band now is. */
+  volume(level: number): void {
+    this.cheer(level ? `Band ${level}` : 'Band off');
+  }
   private cheer(text: string): void {
     this.cheerText = text;
     this.cheerAt = this.frame;

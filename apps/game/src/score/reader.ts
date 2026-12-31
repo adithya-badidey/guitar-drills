@@ -5,8 +5,10 @@ const WINDOW = 0.24;
 /** A slide's arrival is known a little late, so a miss waits this much longer, in seconds. */
 const GRACE = 0.15;
 const PERFECT = 0.07;
-/** A note is held if it rings for this much of its length: hands need time to move. */
-const HELD = 0.7;
+/** A note is held if it rings until this much of its length has gone: hands need time to move. */
+const HELD = 0.8;
+/** What a note let go too soon is worth. */
+const SHORT = 0.5;
 /** A pickup that loses notes early is asked for this much of what it can follow. */
 const TRUST = 0.8;
 /** How long a string may still ring into a rest, in seconds. */
@@ -46,8 +48,8 @@ export interface Try {
   /** when it began to ring and when it stopped, in quarter notes; none if never, or not yet */
   from: number | null;
   until: number | null;
-  /** the hold has been announced */
-  told: boolean;
+  /** how it was held, once that's decided and announced */
+  held: Hold | null;
 }
 /** `ringing`: too soon to say. `over`: it rang on into a rest. */
 export type Hold = 'ringing' | 'full' | 'short' | 'over';
@@ -109,7 +111,7 @@ export class Reader {
       got: new Set(),
       from: null,
       until: null,
-      told: false,
+      held: null,
     }));
   }
 
@@ -243,27 +245,31 @@ export class Reader {
     const t = this.tries[index];
     if (t?.state === 'hit') t.until = beat;
   }
+  /** Whether a note's length counts here. */
+  private checks(n: Note): boolean {
+    return !this.waits && !!this.follows && n.beats >= CHECKED;
+  }
   /** How a note is being held, or null if that isn't checked. */
   hold(n: Note, now: number): Hold | null {
     const t = this.tries[n.index]!;
-    if (this.waits || !this.follows || t.state !== 'hit' || t.from === null) return null;
-    if (n.beats < CHECKED) return null;
+    if (!this.checks(n) || t.state !== 'hit' || t.from === null) return null;
     const until = Math.min(t.until ?? now, now);
     const end = n.beat + n.beats;
     const next = this.page.notes[n.index + 1];
     const rest = next && next.beat > end + 1e-6;
     if (rest && until > end + SPILL / this.spb) return 'over';
-    if (until - t.from >= Math.min(n.beats * HELD, (this.follows * TRUST) / this.spb))
-      return 'full';
+    // From the written beat, so a late start isn't punished twice.
+    const enough = until >= n.beat + n.beats * HELD - 1e-6;
+    if (enough || until - t.from >= (this.follows! * TRUST) / this.spb) return 'full';
     return t.until !== null && now - t.until > BLINK / this.spb ? 'short' : 'ringing';
   }
   /** Holds decided since last asked, each told once. Holding well earns points. */
   holds(now: number): { note: Note; hold: Hold }[] {
     return this.page.notes.flatMap((note) => {
       const t = this.tries[note.index]!;
-      const hold = t.told ? null : this.hold(note, now);
+      const hold = t.held ? null : this.hold(note, now);
       if (!hold || hold === 'ringing') return [];
-      t.told = true;
+      t.held = hold;
       if (hold === 'full') this.score += 50 * this.times;
       return [{ note, hold }];
     });
@@ -305,9 +311,17 @@ export class Reader {
   get times(): number {
     return Math.min(4, 1 + Math.floor(this.streak / 8));
   }
-  /** How much is read so far, 0 to 100. Only clean notes count: right, with no wrong ones. */
+  /**
+   * How much is read so far, 0 to 100. Only clean notes count: right, with no wrong ones.
+   * A note whose length is checked is worth half when it's hit, and the rest once it's held.
+   */
   get percent(): number {
-    const read = this.tries.filter((t) => t.state === 'hit' && t.clean).length;
+    let read = 0;
+    for (const n of this.page.notes) {
+      const t = this.tries[n.index]!;
+      if (t.state !== 'hit' || !t.clean) continue;
+      read += this.checks(n) && t.held !== 'full' && t.held !== 'over' ? SHORT : 1;
+    }
     return Math.floor((100 * read) / this.tries.length);
   }
   /** Notes to look at again, most missed first. */
