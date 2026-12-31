@@ -17,7 +17,7 @@ npm run dev
 
 Open http://localhost:5180 in Chrome or Firefox and allow MIDI. Made for a Fishman TriplePlay, which sends each string on its own channel. Without a guitar, the keys A to K are a piano (W, E, T, Y and U are the sharps).
 
-Run **Set my timing** once, so the game allows for the pickup's delay. Add `?laps=2` to the address for a short level.
+Run **Set my timing** once, so the game allows for the pickup's delay. **Guitar sound** opens the synth: presets, waves and knobs you can turn while you play. Add `?laps=2` to the address for a short level.
 
 ## Code
 
