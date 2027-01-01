@@ -20,7 +20,7 @@ const browserGlobals = [
 }));
 
 export default ts.config(
-  { ignores: ['dist/', 'coverage/', 'playwright-report/', 'test-results/', 'docs/'] },
+  { ignores: ['**/dist/', '**/coverage/', '**/playwright-report/', '**/test-results/', 'docs/'] },
   js.configs.recommended,
   ...ts.configs.recommended,
   ...svelte.configs['flat/recommended'],
@@ -40,11 +40,17 @@ export default ts.config(
     languageOptions: { parserOptions: { parser: ts.parser, extraFileExtensions: ['.svelte'] } },
   },
   {
-    files: ['src/core/**'],
+    files: ['packages/**'],
+    rules: {
+      'no-restricted-imports': forbid(layer('apps', 'Packages never depend on an app.')),
+    },
+  },
+  {
+    files: ['apps/drills/src/core/**'],
     rules: { 'no-restricted-globals': ['error', ...browserGlobals] },
   },
   {
-    files: ['src/core/theory/**'],
+    files: ['apps/drills/src/core/theory/**'],
     rules: {
       'no-restricted-imports': forbid(
         layer('(model|events|controller)', 'theory depends on nothing.'),
@@ -53,7 +59,7 @@ export default ts.config(
     },
   },
   {
-    files: ['src/core/model/**'],
+    files: ['apps/drills/src/core/model/**'],
     rules: {
       'no-restricted-imports': forbid(
         layer('(events|controller)', 'model depends only on theory.'),
@@ -62,7 +68,7 @@ export default ts.config(
     },
   },
   {
-    files: ['src/core/events/**'],
+    files: ['apps/drills/src/core/events/**'],
     rules: {
       'no-restricted-imports': forbid(
         layer('controller', 'events depends only on model and theory.'),
@@ -71,7 +77,7 @@ export default ts.config(
     },
   },
   {
-    files: ['src/core/controller/**'],
+    files: ['apps/drills/src/core/controller/**'],
     rules: {
       'no-restricted-imports': forbid(
         layer(
@@ -82,7 +88,7 @@ export default ts.config(
     },
   },
   {
-    files: ['src/plugins/**'],
+    files: ['apps/drills/src/plugins/**'],
     rules: {
       'no-restricted-imports': forbid(
         { regex: '^\\.\\./(\\.\\./)?[^./]', message: 'Plug-ins never import other plug-ins.' },
@@ -91,7 +97,7 @@ export default ts.config(
     },
   },
   {
-    files: ['src/plugins/modules/**', 'src/plugins/curricula/**', 'src/plugins/instruments/**'],
+    files: ['apps/drills/src/plugins/modules/**', 'apps/drills/src/plugins/curricula/**', 'apps/drills/src/plugins/instruments/**'],
     rules: {
       'no-restricted-imports': forbid(
         { regex: '^\\.\\./(\\.\\./)?[^./]', message: 'Plug-ins never import other plug-ins.' },
@@ -101,7 +107,7 @@ export default ts.config(
     },
   },
   {
-    files: ['src/platform/**'],
+    files: ['apps/drills/src/platform/**'],
     rules: {
       'no-restricted-imports': forbid(
         layer(
