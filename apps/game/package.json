@@ -1,17 +1,16 @@
 {
-  "name": "chord-runner",
+  "name": "@guitar-drills/game",
   "version": "0.1.0",
   "private": true,
+  "description": "Footnotes, a pixel-art game that teaches reading sheet music on a MIDI guitar.",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5180 --strictPort",
-    "build": "tsc --noEmit && vite build",
-    "check": "tsc --noEmit",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-  "devDependencies": {
-    "typescript": "^6.0.3",
-    "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+  "dependencies": {
+    "@guitar-drills/guitar-midi": "*"
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageClock } from './input';
+import { pageClock } from './connect';
 import { MIN_VELOCITY, placeOf, StringTracker, type Gesture } from './strings';
 
 type Raw = readonly [time: number, status: number, a: number, b: number];

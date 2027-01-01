@@ -1,0 +1,12 @@
+{
+  "name": "@guitar-drills/guitar-midi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turns a MIDI guitar's messages into plucks, slides and ghost notes, with their string and fret.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

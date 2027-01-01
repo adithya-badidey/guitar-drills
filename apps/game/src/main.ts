@@ -6,15 +6,16 @@ import { drawChord, drawNote, drawStaff, INK, PAPER } from './gfx/sheet';
 import { drawHero } from './gfx/sprites';
 import { BOSS_LIST, Stage, type StageText } from './gfx/stage';
 import { drawPostcard, drawWorld, FLOOR, H, W, WORLD_H } from './gfx/world';
-import { Guitar, keyNote } from './input/input';
+import { keyNote } from './keys';
 import {
+  Guitar,
   CONNECTED,
   MIN_VELOCITY,
   type Gesture,
   type Ghost,
   type Move,
   type Pick,
-} from './input/strings';
+} from '@guitar-drills/guitar-midi';
 import { arrange, chordAt, type Part } from './score/counterpoint';
 import { freshPage } from './score/fresh';
 import { LEVELS, songPage, type Level } from './score/levels';

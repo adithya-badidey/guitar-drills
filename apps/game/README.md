@@ -12,9 +12,11 @@ A 16-bit style dance game that teaches you to read sheet music on guitar. The Hu
 
 ## Play
 
+From the top of the repository:
+
 ```bash
 npm install
-npm run dev
+npm run dev:game
 ```
 
 Open http://localhost:5180 in Chrome or Firefox and allow MIDI. Made for a Fishman TriplePlay, which sends each string on its own channel. Without a guitar, the keys A to K are a piano (W, E, T, Y and U are the sharps); Z and X move it down and up an octave.
@@ -26,8 +28,9 @@ Quarter notes and longer are worth half when you hit them and the rest once you'
 - `src/score`: sheet music as text (`notation.ts`), the places and their songs (`levels.ts`), new music (`fresh.ts`), judging what you play (`reader.ts`), the band's parts (`counterpoint.ts`), the story and progress
 - `src/gfx`: engraving (`sheet.ts`), the places (`world.ts`), the dance (`stage.ts`), sprites and font, all drawn in code
 - `src/audio`: the synth and the band
-- `src/input`: MIDI guitar and keyboard
+- `src/keys.ts`: the computer keyboard, as a stand-in for the guitar
+- [`packages/guitar-midi`](../../packages/guitar-midi): the MIDI guitar, shared with other apps
 
-`npm test` runs the tests; `npm run build` makes a static site in `dist`.
+In this folder, `npm test` runs the tests and `npm run build` makes a static site in `dist`.
 
-What we learned about the pickup's MIDI, for anyone building on it, is in [docs/guitar-midi.md](docs/guitar-midi.md).
+What we learned about the pickup's MIDI, for anyone building on it, is in [packages/guitar-midi](../../packages/guitar-midi/README.md).

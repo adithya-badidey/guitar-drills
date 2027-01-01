@@ -1,14 +1,23 @@
 # Handling a MIDI guitar
 
-For agents and developers working with this guitar's MIDI, in this project or another.
+For agents and developers working with a Fishman TriplePlay guitar pickup, in this repository or another.
 
 Each fact is marked by where it came from:
 
 - **Measured**: from raw recordings of the real pickup, two takes, 2,588 notes, December 2026.
 - **Documented**: from Fishman's manual. Not tried here.
-- **Chosen**: a number that works in this game. Tune it for yours.
+- **Chosen**: a number that works in the game, `apps/game`. Tune it for yours.
 
-The working code is `src/input/strings.ts` (messages to gestures) and `src/input/input.ts` (browser connection and clock). Both are free of game logic, so copy them rather than start again.
+The working code is in this package: `src/strings.ts` (messages to gestures) and `src/connect.ts` (browser connection and clock). Neither knows about any app, so use them rather than start again. In an app in this repository, add `"@guitar-drills/guitar-midi": "*"` to its dependencies, then:
+
+```ts
+import { Guitar } from '@guitar-drills/guitar-midi';
+
+const guitar = new Guitar((gesture) => {
+  if (gesture.type === 'pick') console.log(gesture.string, gesture.fret, gesture.midi);
+});
+addEventListener('click', () => void guitar.connect());
+```
 
 ## The short version
 
@@ -103,7 +112,7 @@ Documented: pressing both pickup buttons together, or setting Bend Mode to Auto 
 
 **Use the message's timestamp,** not the time your handler ran. The handler waits for whatever the page is doing.
 
-**Firefox counts from when the computer started,** and Chrome from when the page loaded. Used as is, Firefox's times are off by days: held notes appear to last no time at all. `pageClock()` in `input.ts` learns the gap, taking the smallest seen because a message can only be late, and learns it again if the computer slept.
+**Firefox counts from when the computer started,** and Chrome from when the page loaded. Used as is, Firefox's times are off by days: held notes appear to last no time at all. `pageClock()` in `connect.ts` learns the gap, taking the smallest seen because a message can only be late, and learns it again if the computer slept.
 
 **The pickup has a delay** between pluck and message. It wasn't measured directly. The game assumes 30 ms until the player runs a test, playing along with clicks, and takes the typical difference. That result includes their own timing and the sound output's delay, which is what you want for scoring. Subtract it when judging, not when making sound.
 
@@ -124,7 +133,7 @@ Documented: pressing both pickup buttons together, or setting Bend Mode to Auto 
 
 ## Testing without the guitar
 
-Keep the tracker free of browser code, so a test can feed it `(bytes, time)`. `src/input/input.test.ts` holds a real recorded slide, fret 5 to 13 on string 1. Reuse it.
+Keep the tracker free of browser code, so a test can feed it `(bytes, time)`. `src/midi.test.ts` holds a real recorded slide, fret 5 to 13 on string 1. Reuse it.
 
 For the whole page, replace MIDI before the page loads, for instance with Playwright's `addInitScript`:
 

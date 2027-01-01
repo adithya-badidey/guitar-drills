@@ -97,7 +97,11 @@ export default ts.config(
     },
   },
   {
-    files: ['apps/drills/src/plugins/modules/**', 'apps/drills/src/plugins/curricula/**', 'apps/drills/src/plugins/instruments/**'],
+    files: [
+      'apps/drills/src/plugins/modules/**',
+      'apps/drills/src/plugins/curricula/**',
+      'apps/drills/src/plugins/instruments/**',
+    ],
     rules: {
       'no-restricted-imports': forbid(
         { regex: '^\\.\\./(\\.\\./)?[^./]', message: 'Plug-ins never import other plug-ins.' },
