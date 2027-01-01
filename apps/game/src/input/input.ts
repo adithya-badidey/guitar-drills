@@ -49,7 +49,7 @@ export class Guitar {
     try {
       const access = await navigator.requestMIDIAccess();
       const wire = () => {
-        // The TriplePlay has a second port for its buttons, which plays no notes.
+        // The TriplePlay's second port, Control, repeats every note: hearing both would double them.
         const inputs = [...access.inputs.values()].filter(
           (i) => i.state === 'connected' && !/control/i.test(i.name ?? ''),
         );

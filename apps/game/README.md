@@ -29,3 +29,5 @@ Quarter notes and longer are worth half when you hit them and the rest once you'
 - `src/input`: MIDI guitar and keyboard
 
 `npm test` runs the tests; `npm run build` makes a static site in `dist`.
+
+What we learned about the pickup's MIDI, for anyone building on it, is in [docs/guitar-midi.md](docs/guitar-midi.md).
