@@ -1,44 +1,40 @@
 {
   "name": "guitar-drills",
-  "version": "1.0.0",
-  "description": "A practice companion that deals drills and plays a backing band under them.",
+  "description": "Two apps for practising guitar, and the code they share.",
+  "author": "Adithya B",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "e2e": "playwright test",
-    "e2e:chromium": "playwright test --project=chromium",
-    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "dev": "npm run dev -w @guitar-drills/drills --",
+    "dev:game": "npm run dev -w @guitar-drills/game --",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "npm run e2e -w @guitar-drills/drills --",
+    "e2e:chromium": "npm run e2e -- --project=chromium",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run lint && npm run format:check",
-    "size": "node scripts/size-budget.mjs"
+    "size": "npm run size -w @guitar-drills/drills"
   },
-  "author": "Adithya B",
-  "license": "MIT",
-  "type": "module",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
-    "@testing-library/svelte": "^5.4.2",
-    "@tsconfig/svelte": "^5.0.9",
     "@types/node": "^26.6.11",
     "eslint": "^10.16.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.0",
-    "jsdom": "^31.0.1",
     "prettier": "^3.10.2",
     "prettier-plugin-svelte": "^4.2.0",
-    "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
-  },
-  "private": true
+  }
 }

@@ -59,7 +59,7 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=silent
           pactl set-default-sink silent
-      - run: npx playwright test --project=${{ matrix.browser }}
+      - run: npm run e2e -- --project=${{ matrix.browser }}
 
   deploy:
     name: Publish to GitHub Pages
@@ -79,9 +79,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      # Only the drills are published, not the game.
+      - run: npm run build -w @guitar-drills/drills
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: apps/drills/dist
       - id: deployment
         uses: actions/deploy-pages@v5

@@ -3,7 +3,7 @@ title: "Guitar Drills: software design"
 status: accepted           # draft | in-review | accepted | superseded
 mode: design             # design | review | as-built
 scope: "Whole system (new design)"
-version: 1.7.0
+version: 1.8.0
 authors: [Adithya B, Claude]
 reviewers: [Adithya B]
 created: 2026-11-29
@@ -68,6 +68,7 @@ changelog:
   - { version: 1.5.0, date: 2026-11-30, change: "Count-in between drills (an option, on by default); the count-down beeps are now a Cues option, off by default (FR-30)" }
   - { version: 1.6.0, date: 2026-12-17, change: "As built: the band can stop for some bars (`rhythm.gap`); J1 uses it" }
   - { version: 1.7.0, date: 2026-12-17, change: "As built: J29 to J31, a stage on playing outside; a chord's own scale can start on another degree" }
+  - { version: 1.8.0, date: 2027-01-01, change: "The app moved to `apps/drills`, beside the game in `apps/game` and shared code in `packages` (D-15); `main` protected" }
   - { version: 0.4.0, date: 2026-11-30, change: "Goals and requirements merged into Section 2, with requirements nested under each goal; new goal G-8 Musical context; later sections renumbered" }
   - { version: 0.4.1, date: 2026-11-30, change: "G-2 retired; FR-16 lookahead explained; control surface (FR-34) and lesson defaults (FR-33) added; Q-9 to Q-14 resolved" }
   - { version: 0.4.2, date: 2026-11-30, change: "Control surface panels arrangeable; presentations added (FR-35); Q-15 and Q-16 resolved" }
@@ -626,6 +627,9 @@ flowchart LR
 6. The controls show the new drill's parts, so you can pin any of them.
 
 ### 4.3 Packages and dependency rules
+
+> [!NOTE]
+> This app lives in `apps/drills`, beside the game in `apps/game` (D-15). Paths in this document, such as `src/core`, start from `apps/drills`. Code that several apps use goes in `packages/`, which never depends on an app.
 
 An arrow **A → B** here means "A depends on B" (A's code uses B's). There are three rings: the **shell** outside, the **plug-ins** in the middle, and the pure **core** inside. Dependencies only point inwards, and nothing in the core knows about the browser. Plug-ins never depend on each other.
 
@@ -1306,8 +1310,9 @@ Each concern below has the same three parts: the approach, how it's checked, and
 - **Build:** Vite builds the app into static files for GitHub Pages.
 - **Branches:** changes are made on a branch and merged into `main` when ready (Q-64).
 - **Checks** run on every push and pull request, in GitHub Actions: type checking (TypeScript and `svelte-check`), ESLint, Prettier, the unit, contract and component tests, and the size budget.
+- **`main` is protected:** it changes only by pull request, once the checks have passed.
 - **Deploy:** every merge into `main` that passes the checks, including the end-to-end tests in all three browsers, is deployed to adithyab.in/guitar-drills (D-6).
-- **Versions:** the app's version, from `package.json`, is shown in the app and saved in the record's `savedBy` (Section 7.3).
+- **Versions:** the app's version, from `apps/drills/package.json`, is shown in the app and saved in the record's `savedBy` (Section 7.3).
 
 **Checked by:** the pipeline itself. `main` can only be updated through checks that pass.
 
@@ -1337,7 +1342,7 @@ All resolved.
 
 ## 9. Decisions
 
-Fourteen decision records, D-1 to D-14, all accepted: from the controller that transmits (D-1) to Vite, Vitest and Playwright building ordinary static files (D-14).
+Fifteen decision records, D-1 to D-15, all accepted: from the controller that transmits (D-1) to one repository for both apps (D-15).
 
 <details>
 <summary><b>✅ Agreed</b> · show section</summary>
@@ -1469,6 +1474,18 @@ Every real choice, with the options and the consequences. All are accepted.
   - Browser tests: Playwright (Chromium, Firefox and WebKit); Cypress (no WebKit).
 - **Decision:** Vite, Vitest and Playwright. The build is ordinary static files, not a single file (see Q-65).
 - **Consequences:** One configuration serves the build and the unit tests. Playwright covers all three browser engines.
+
+### D-15: One repository, two apps and shared packages
+
+- **Status:** accepted
+- **Context:** A second app, a game that teaches sheet reading on a MIDI guitar, had grown in its own folder. The drills may want to hear the guitar too.
+- **Options:**
+  - Two apps and shared packages, tied together with npm workspaces.
+  - The game in a folder beside the drills, sharing one project.
+  - The game in a folder with its own separate project.
+  - The game as a screen inside the drills app.
+- **Decision:** Two apps and shared packages: `apps/drills`, `apps/game` and `packages/guitar-midi`. Tools used by all of them are set up once, at the top.
+- **Consequences:** One install, and one set of checks for everything. Either app can use the MIDI code. Only the drills are published for now.
 
 </details>
 
